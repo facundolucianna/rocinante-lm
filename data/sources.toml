@@ -1,0 +1,367 @@
+# Manifiesto declarativo del corpus Capa 1 ("Oro Puro" — Siglo de Oro español, s. XVI–XVII)
+# Usado por rocinante/data/fetch.py y rocinante/data/clean.py
+
+[[github]]
+id = "caldracor"
+url = "https://github.com/dracor-org/caldracor.git"
+genre = "teatro"
+format = "tei-drama"
+priority = 10
+notes = "205 obras de Pedro Calderón de la Barca en XML-TEI (DraCor)"
+
+[[github]]
+id = "estilometria"
+url = "https://github.com/Jero2760/estilometria.git"
+genre = "mixed"
+format = "estilometria-sdo"
+priority = 5
+notes = "Subcarpeta Siglo_de_Oro: 346 comedias, 21 entremeses, 67 novelas barrocas, romances de Góngora"
+
+[[github]]
+id = "novela_barroca"
+url = "https://github.com/7PartidasDigital/NovelaBarroca.git"
+genre = "prosa"
+format = "txt-dir"
+priority = 8
+notes = "Novelas barrocas y picarescas en UTF-8 limpio (Universidad de Valladolid)"
+
+[[github]]
+id = "adso_sonetos"
+url = "https://github.com/bncolorado/CorpusSonetosSigloDeOro.git"
+genre = "poesia"
+format = "tei-poetry"
+priority = 10
+notes = ">5.000 sonetos del Siglo de Oro en XML-TEI (ADSO, Univ. Alicante)"
+
+[[github]]
+id = "adso_lirica"
+url = "https://github.com/bncolorado/CorpusGeneralPoesiaLiricaCastellanaDelSigloDeOro.git"
+genre = "poesia"
+format = "tei-poetry"
+priority = 10
+notes = "Poesía lírica general del Siglo de Oro (romances, silvas, églogas, octavas)"
+
+[[github]]
+id = "disco"
+url = "https://github.com/postdataproject/disco.git"
+genre = "poesia"
+format = "tei-disco"
+priority = 7
+notes = "Diachronic Spanish Sonnet Corpus (filtramos solo s. XVI–XVII)"
+
+# --- Project Gutenberg (obras clave del Siglo de Oro en prosa, crónicas, poesía y teatro) ---
+
+[[gutenberg]]
+id = 2000
+author = "Miguel de Cervantes"
+title = "Don Quijote"
+genre = "prosa"
+
+[[gutenberg]]
+id = 61202
+author = "Miguel de Cervantes"
+title = "Novelas ejemplares"
+genre = "prosa"
+
+[[gutenberg]]
+id = 57955
+author = "Miguel de Cervantes"
+title = "Los entremeses"
+genre = "teatro"
+
+[[gutenberg]]
+id = 16110
+author = "Miguel de Cervantes"
+title = "Viaje al Parnaso, La Numancia y El trato de Argel"
+genre = "mixed"
+
+[[gutenberg]]
+id = 320
+author = "Anónimo"
+title = "Vida de Lazarillo de Tormes"
+genre = "prosa"
+
+[[gutenberg]]
+id = 1619
+author = "Fernando de Rojas"
+title = "La Celestina"
+genre = "prosa"
+
+[[gutenberg]]
+id = 12457
+author = "Luis Vélez de Guevara"
+title = "El Diablo Cojuelo"
+genre = "prosa"
+
+[[gutenberg]]
+id = 32315
+author = "Francisco de Quevedo"
+title = "Historia de la vida del Buscón"
+genre = "prosa"
+
+[[gutenberg]]
+id = 65999
+author = "Francisco de Quevedo"
+title = "Los Sueños (Tomo I)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 66262
+author = "Francisco de Quevedo"
+title = "Los Sueños (Tomo II)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 60147
+author = "Vicente Espinel"
+title = "Vida del escudero Marcos de Obregón"
+genre = "prosa"
+
+[[gutenberg]]
+id = 61573
+author = "Fray Luis de León"
+title = "La perfecta casada"
+genre = "prosa"
+
+[[gutenberg]]
+id = 62691
+author = "Baltasar Gracián"
+title = "El Criticón (Tomo I)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 63402
+author = "Baltasar Gracián"
+title = "El Criticón (Tomo II)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 64465
+author = "María de Zayas y Sotomayor"
+title = "Novelas ejemplares y amorosas"
+genre = "prosa"
+
+[[gutenberg]]
+id = 50291
+author = "Francisco Delicado"
+title = "Retrato de la Lozana Andaluza"
+genre = "prosa"
+
+[[gutenberg]]
+id = 52837
+author = "Luis Milán"
+title = "El cortesano"
+genre = "prosa"
+
+[[gutenberg]]
+id = 51130
+author = "Sancho de Muñón"
+title = "Tragicomedia de Lisandro y Roselia"
+genre = "prosa"
+
+[[gutenberg]]
+id = 67631
+author = "Ginés Pérez de Hita"
+title = "Guerras civiles de Granada (Tomo I)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 61022
+author = "Diego Hurtado de Mendoza"
+title = "Guerra de Granada"
+genre = "prosa"
+
+[[gutenberg]]
+id = 13516
+author = "Francisco de Moncada"
+title = "Expedición de Catalanes y Aragoneses al Oriente"
+genre = "prosa"
+
+[[gutenberg]]
+id = 50526
+author = "Francisco Verdugo"
+title = "Comentario de la guerra de Frisia"
+genre = "prosa"
+
+[[gutenberg]]
+id = 61339
+author = "Fernando del Pulgar"
+title = "Claros varones de Castilla y Letras"
+genre = "prosa"
+
+# Crónicas de Indias (prosa del siglo XVI–XVII)
+[[gutenberg]]
+id = 49298
+author = "Bartolomé de las Casas"
+title = "Historia de las Indias (Vol. 1)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 50351
+author = "Bartolomé de las Casas"
+title = "Historia de las Indias (Vol. 2)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 53171
+author = "Bartolomé de las Casas"
+title = "Historia de las Indias (Vol. 3)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 56283
+author = "Bartolomé de las Casas"
+title = "Historia de las Indias (Vol. 4)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 53131
+author = "Bartolomé de las Casas"
+title = "Historia de las Indias (Vol. 5)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 64945
+author = "Bernal Díaz del Castillo"
+title = "Verdadera historia de la conquista de la Nueva España (Vol. 1)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 64946
+author = "Bernal Díaz del Castillo"
+title = "Verdadera historia de la conquista de la Nueva España (Vol. 2)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 64947
+author = "Bernal Díaz del Castillo"
+title = "Verdadera historia de la conquista de la Nueva España (Vol. 3)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 70219
+author = "José de Acosta"
+title = "Historia natural y moral de las Indias (Vol. 1)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 50430
+author = "José de Acosta"
+title = "Historia natural y moral de las Indias (Vol. 2)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 25255
+author = "Pedro de Cieza de León"
+title = "Segunda parte de la crónica del Perú"
+genre = "prosa"
+
+[[gutenberg]]
+id = 25705
+author = "Juan de Betanzos"
+title = "Suma y narración de los Incas"
+genre = "prosa"
+
+[[gutenberg]]
+id = 39579
+author = "Reginaldo de Lizárraga"
+title = "Descripción colonial (Libro I)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 40724
+author = "Reginaldo de Lizárraga"
+title = "Descripción colonial (Libro II)"
+genre = "prosa"
+
+[[gutenberg]]
+id = 67524
+author = "Antonio de Solís"
+title = "Historia de la Conquista de México (Vol. 2)"
+genre = "prosa"
+
+# Poesía en Gutenberg
+[[gutenberg]]
+id = 68131
+author = "Garcilaso de la Vega"
+title = "Obras"
+genre = "poesia"
+
+[[gutenberg]]
+id = 74087
+author = "Sor Juana Inés de la Cruz"
+title = "Obras selectas"
+genre = "poesia"
+
+[[gutenberg]]
+id = 49333
+author = "Jorge Manrique"
+title = "Coplas por la muerte de su padre"
+genre = "poesia"
+
+[[gutenberg]]
+id = 25317
+author = "Martín del Barco Centenera"
+title = "La Argentina (Poema histórico)"
+genre = "poesia"
+
+# Teatro complementario en Gutenberg
+[[gutenberg]]
+id = 60198
+author = "Lope de Vega"
+title = "Fuente Ovejuna"
+genre = "teatro"
+
+[[gutenberg]]
+id = 78160
+author = "Lope de Vega"
+title = "El castigo sin venganza"
+genre = "teatro"
+
+[[gutenberg]]
+id = 23206
+author = "Lope de Vega"
+title = "La moza de cántaro"
+genre = "teatro"
+
+[[gutenberg]]
+id = 28408
+author = "Lope de Vega"
+title = "Comedias: El remedio en la desdicha; El mejor alcalde, el rey"
+genre = "teatro"
+
+[[gutenberg]]
+id = 57035
+author = "Lope de Vega"
+title = "Comedias inéditas"
+genre = "teatro"
+
+[[gutenberg]]
+id = 57590
+author = "Juan Ruiz de Alarcón"
+title = "La verdad sospechosa"
+genre = "teatro"
+
+[[gutenberg]]
+id = 77445
+author = "Juan Ruiz de Alarcón"
+title = "Las paredes oyen"
+genre = "teatro"
+
+[[gutenberg]]
+id = 18580
+author = "Juan Ruiz de Alarcón"
+title = "Los favores del mundo"
+genre = "teatro"
+
+[[gutenberg]]
+id = 58194
+author = "Tirso de Molina"
+title = "Obras (Tirso de Molina)"
+genre = "teatro"
+
+[[gutenberg]]
+id = 76276
+author = "Agustín Moreto"
+title = "El lindo don Diego"
+genre = "teatro"

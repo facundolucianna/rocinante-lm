@@ -1,0 +1,24 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Rust / Maturin
+target/
+*.so
+*.dylib
+*.dll
+
+# Corpus (solo versionamos muestras chicas en data/samples/)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Visualizaciones HTML generadas en lab/
+lab/**/out/
