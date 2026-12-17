@@ -1,0 +1,22 @@
+{
+  "python.languageServer": "None",
+  "ruff.path": [
+    "${workspaceFolder}/.venv/bin/ruff"
+  ],
+  "ruff.configurationPreference": "filesystemFirst",
+  "ruff.showSyntaxErrors": false,
+  "ty.path": [
+    "${workspaceFolder}/.venv/bin/ty"
+  ],
+  "ty.disableLanguageServices": false,
+  "ty.diagnosticMode": "workspace",
+  "ty.experimental.useUv": "on",
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
+    }
+  }
+}
