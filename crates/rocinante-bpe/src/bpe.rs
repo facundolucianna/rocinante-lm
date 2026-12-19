@@ -26,6 +26,7 @@ pub enum BpeError {
     InvalidTokenId(u32),
     InvalidMerge(String),
     InvalidSpecialToken(String),
+    InvalidJsonl { line: usize, msg: String },
     Io(std::io::Error),
     Json(serde_json::Error),
 }
@@ -40,6 +41,9 @@ impl fmt::Display for BpeError {
             BpeError::InvalidTokenId(id) => write!(f, "invalid token id: {id}"),
             BpeError::InvalidMerge(msg) => write!(f, "merge inválido: {msg}"),
             BpeError::InvalidSpecialToken(msg) => write!(f, "token especial inválido: {msg}"),
+            BpeError::InvalidJsonl { line, msg } => {
+                write!(f, "JSONL inválido en línea {line}: {msg}")
+            }
             BpeError::Io(e) => write!(f, "error de I/O: {e}"),
             BpeError::Json(e) => write!(f, "error de JSON: {e}"),
         }
@@ -280,25 +284,39 @@ impl BpeTokenizer {
         let file = File::open(path)?;
         let reader = BufReader::new(file);
         let mut word_counts: FxHashMap<Vec<u8>, i64> = FxHashMap::default();
-        let mut batch: Vec<String> = Vec::with_capacity(512);
+        // (número de línea 1-based, contenido) para poder reportar errores con contexto
+        let mut batch: Vec<(usize, String)> = Vec::with_capacity(512);
         let pat = &self.compiled_pattern;
 
-        let flush_batch = |batch: &mut Vec<String>,
+        let flush_batch = |batch: &mut Vec<(usize, String)>,
                            global_counts: &mut FxHashMap<Vec<u8>, i64>|
          -> Result<(), BpeError> {
             let local: Result<FxHashMap<Vec<u8>, i64>, BpeError> = batch
                 .par_iter()
                 .try_fold(
                     FxHashMap::default,
-                    |mut acc: FxHashMap<Vec<u8>, i64>, line| -> Result<_, BpeError> {
+                    |mut acc: FxHashMap<Vec<u8>, i64>, (line_no, line)| -> Result<_, BpeError> {
                         if line.trim().is_empty() {
                             return Ok(acc);
                         }
-                        let val: serde_json::Value = serde_json::from_str(line)?;
-                        if let Some(txt) = val.get(text_field).and_then(|v| v.as_str()) {
-                            for m in pat.find_iter(txt) {
-                                *acc.entry(m.as_str().as_bytes().to_vec()).or_insert(0) += 1;
-                            }
+                        let val: serde_json::Value =
+                            serde_json::from_str(line).map_err(|e| BpeError::InvalidJsonl {
+                                line: *line_no,
+                                msg: e.to_string(),
+                            })?;
+                        // Un documento sin el campo de texto es casi siempre un bug del
+                        // pipeline de datos: fallar fuerte en vez de entrenar con menos corpus.
+                        let txt =
+                            val.get(text_field)
+                                .and_then(|v| v.as_str())
+                                .ok_or_else(|| BpeError::InvalidJsonl {
+                                    line: *line_no,
+                                    msg: format!(
+                                        "falta el campo de texto {text_field:?} (o no es string)"
+                                    ),
+                                })?;
+                        for m in pat.find_iter(txt) {
+                            *acc.entry(m.as_str().as_bytes().to_vec()).or_insert(0) += 1;
                         }
                         Ok(acc)
                     },
@@ -319,9 +337,9 @@ impl BpeTokenizer {
             Ok(())
         };
 
-        for line_res in reader.lines() {
+        for (idx, line_res) in reader.lines().enumerate() {
             let line = line_res?;
-            batch.push(line);
+            batch.push((idx + 1, line));
             if batch.len() >= 512 {
                 flush_batch(&mut batch, &mut word_counts)?;
             }

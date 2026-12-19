@@ -212,3 +212,23 @@ def test_load_rejects_colliding_special_token(tmp_path: Path) -> None:
         RustTokenizer.load(path)
     with pytest.raises(ValueError, match="vocabulario BPE"):
         LabTokenizer.load(path)
+
+
+@pytest.mark.parametrize(
+    ("bad_line", "match"),
+    [
+        ('{"id": 1, "titulo": "sin texto"}', r"línea 2: falta el campo de texto"),
+        ('{"id": 1, "text": null}', r"línea 2: falta el campo de texto"),
+        ('{"id": 1, "text": "roto"', r"línea 2"),
+    ],
+)
+def test_train_from_jsonl_fails_loudly_on_bad_lines(
+    tmp_path: Path, bad_line: str, match: str
+) -> None:
+    path = tmp_path / "bad.jsonl"
+    path.write_text(
+        '{"id": 0, "text": "En un lugar de la Mancha"}\n' + bad_line + "\n\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=match):
+        RustTokenizer().train_from_jsonl(path, vocab_size=300)
