@@ -6,14 +6,19 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "regex>=2024.11.6",
+    "rocinante-bpe",
 ]
 
 [dependency-groups]
 dev = [
+    "maturin>=1.7,<2.0",
     "pytest>=8.3.0",
     "ruff>=0.8.0",
     "ty>=1.4.0",
 ]
+
+[tool.uv.sources]
+rocinante-bpe = { path = "crates/rocinante-bpe", editable = true }
 
 [build-system]
 requires = ["hatchling"]
