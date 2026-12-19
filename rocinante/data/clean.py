@@ -49,6 +49,14 @@ _INVISIBLE_RE = re.compile(r"[\ufeff\u200b\u200c\u200d\u00ad\u2060]")
 _EXOTIC_SPACE_RE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000\t]+")
 _MULTI_SPACE_RE = re.compile(r" {2,}")
 _MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
+# Lagunas editoriales (texto perdido en la fuente): "[...]", "[…]", "[······-er.]",
+# "[..........illa.]". No son texto del autor: se eliminan.
+_LACUNA = r"\[(?:[.·]{3,}[^\]\n]{0,15}|…)\]"
+_LACUNA_LINE_RE = re.compile(
+    rf"^[ \t]*«?{_LACUNA}[.,;:!?»]*[ \t]*(?:\n|$)", re.MULTILINE
+)
+# Con el espacio previo: "a [...], pues" -> "a, pues"
+_LACUNA_RE = re.compile(rf" ?{_LACUNA}")
 
 
 def normalize_text(text: str) -> str:
@@ -57,6 +65,10 @@ def normalize_text(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = _INVISIBLE_RE.sub("", text)
     text = _EXOTIC_SPACE_RE.sub(" ", text)
+    # Primero las líneas que son solo una laguna (se borran enteras, sin dejar una línea
+    # vacía que parecería un corte de estrofa); después las lagunas dentro de una línea.
+    text = _LACUNA_LINE_RE.sub("", text)
+    text = _LACUNA_RE.sub("", text)
 
     lines = [_MULTI_SPACE_RE.sub(" ", line.strip()) for line in text.split("\n")]
     text = "\n".join(lines)
@@ -116,17 +128,35 @@ def strip_gutenberg_boilerplate(text: str) -> str:
         if alt_start:
             text = text[alt_start.end() :]
 
+    # Etexts viejos (pre-2000): la licencia "SMALL PRINT!" va DENTRO del cuerpo, después
+    # del marcador START moderno, y termina en "...ETEXTS*END*".
+    old_small_print = re.search(
+        r"\*SMALL PRINT!.*?\*END\*[^\n]*\n", text, re.IGNORECASE
+    )
+    if old_small_print:
+        text = text[old_small_print.end() :]
+
     m_end = end_re.search(text)
     if m_end:
         text = text[: m_end.start()]
-    else:
-        alt_end = re.search(
-            r"End of (?:the )?Project Gutenberg(?:'s)?\b.*",
-            text,
-            re.IGNORECASE | re.DOTALL,
-        )
-        if alt_end:
-            text = text[: alt_end.start()]
+    # Siempre (no solo como fallback): muchos libros traen "End of Project Gutenberg's X"
+    # unas líneas ANTES del marcador "*** END OF ...", y ese corte no lo alcanza.
+    alt_end = re.search(
+        r"^End of (?:this is COPYRIGHTED |the )?Project Gutenberg.*",
+        text,
+        re.IGNORECASE | re.DOTALL | re.MULTILINE,
+    )
+    if alt_end:
+        text = text[: alt_end.start()]
+
+    # Restos de cabecera de etexts viejos
+    text = re.sub(
+        r"^(?:\*\*\* x-header \*\*\*|\**This is a COPYRIGHTED Project Gutenberg.*"
+        r"|The Project Gutenberg Etext of .*)$",
+        "",
+        text,
+        flags=re.IGNORECASE | re.MULTILINE,
+    )
 
     # Limpiar línea inicial "Produced by ..." o "E-text prepared by ..." típica
     text = text.lstrip()
@@ -465,6 +495,27 @@ def _parse_author_title_filename(stem: str, sep: str = "_") -> tuple[str, str]:
     return "Anónimo", stem.replace("_", " ").strip()
 
 
+# Aparato editorial de las ediciones digitales de estilometria:
+#   "verso N\n X Nota del editor ...\n      (continuación indentada)\n\n ,"
+# La marca " N" cierra el verso, la nota puede ocupar varias líneas indentadas, y la
+# puntuación final del verso queda desplazada a una línea propia tras la nota.
+_EDITOR_NOTE_RE = re.compile(
+    r"[ \t]+N[ \t]*\n[ \t]*X Nota del editor[^\n]*"  # marca + primera línea de la nota
+    r"(?:\n[ \t]{8,}\S[^\n]*)*"  # continuaciones indentadas
+    r"(?:(?:\n[ \t]*)*?\n[ \t]*([^\w\s]+)[ \t]*(?=\n|$))?"  # puntuación desplazada
+)
+# Notas sueltas en el reparto: "Nota del editor digital: ..." hasta la próxima línea en blanco
+_EDITOR_NOTE_BLOCK_RE = re.compile(
+    r"^[ \t]*Nota del editor digital:.*(?:\n[ \t]*\S.*)*", re.MULTILINE
+)
+
+
+def strip_editorial_apparatus(text: str) -> str:
+    """Quita las notas del editor digital del texto crudo de estilometria."""
+    text = _EDITOR_NOTE_RE.sub(lambda m: m.group(1) or "", text)
+    return _EDITOR_NOTE_BLOCK_RE.sub("", text)
+
+
 def load_estilometria(repo_dir: Path, priority: int) -> list[Document]:
     docs: list[Document] = []
     sdo_dir = repo_dir / "Siglo_de_Oro"
@@ -484,7 +535,7 @@ def load_estilometria(repo_dir: Path, priority: int) -> list[Document]:
             # Todo Calderón lo tomamos del TEI curado de caldracor (en estilometria hay copias aplastadas/duplicadas)
             if sub == "Comedias" and p.stem.lower().startswith("calderon_"):
                 continue
-            raw = _read_text_auto(p)
+            raw = strip_editorial_apparatus(_read_text_auto(p))
             text = standardize_txt_drama(raw) if genre == "teatro" else normalize_text(raw)
             if len(text) < 200:
                 continue
@@ -503,7 +554,7 @@ def load_estilometria(repo_dir: Path, priority: int) -> list[Document]:
 
     gongora = sdo_dir / "Romances_autor" / "Gongora_poemas"
     if gongora.is_file():
-        text = normalize_text(_read_text_auto(gongora))
+        text = normalize_text(strip_editorial_apparatus(_read_text_auto(gongora)))
         if len(text) >= 200:
             docs.append(
                 Document(
@@ -566,6 +617,87 @@ def load_gutenberg(manifest: dict, priority: int = 9) -> list[Document]:
                 author=entry["author"],
                 title=entry["title"],
                 priority=priority,
+                text=text,
+            )
+        )
+    return docs
+
+
+# ---------------------------------------------------------------------------
+# Wikisource (wikitext crudo descargado por fetch.py)
+# ---------------------------------------------------------------------------
+
+
+def _strip_templates(text: str) -> str:
+    """Elimina plantillas `{{...}}`, incluso anidadas (`{{Encabezado|título=[[...]]}}`)."""
+    out: list[str] = []
+    depth = 0
+    i = 0
+    while i < len(text):
+        if text.startswith("{{", i):
+            depth += 1
+            i += 2
+        elif depth and text.startswith("}}", i):
+            depth -= 1
+            i += 2
+        else:
+            if not depth:
+                out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def wikitext_to_text(wikitext: str) -> str:
+    """Convierte el wikitext de una página de Wikisource a texto plano."""
+    text = _strip_templates(wikitext)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    text = re.sub(r"<ref[^>]*/>|<ref[^>]*>.*?</ref>", "", text, flags=re.DOTALL)
+    text = re.sub(r"<br\s*/?>", "", text)  # en esta fuente <br> solo cierra líneas
+    text = re.sub(r"</?[a-zA-Z][^>]*>", "", text)  # div, pre, center, etc.
+    # Enlaces: categorías/imágenes fuera; [[destino|texto]] -> texto; [[texto]] -> texto
+    text = re.sub(
+        r"\[\[(?:Categoría|Category|Imagen|Image|Archivo|File):[^\]]*\]\]", "", text
+    )
+    text = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", text)
+    text = re.sub(r"'{2,}", "", text)  # cursivas/negritas
+    text = re.sub(r"^=+\s*(.*?)\s*=+\s*$", r"\1", text, flags=re.MULTILINE)  # títulos
+    text = re.sub(r"^[:;]+", "", text, flags=re.MULTILINE)  # sangrías
+    return normalize_text(text)
+
+
+def _cut_at_heading(wikitexts: list[str], heading: str, work_id: str) -> list[str]:
+    """Descarta todo desde el título `== heading ==` (aparato editorial al final de la obra)."""
+    pattern = re.compile(rf"^=+\s*{re.escape(heading)}\s*=+\s*$", re.MULTILINE)
+    for n, wikitext in enumerate(wikitexts):
+        if m := pattern.search(wikitext):
+            return [*wikitexts[:n], wikitext[: m.start()]]
+    raise ValueError(
+        f"{work_id}: no se encontró el título {heading!r} (stop_at_heading)"
+    )
+
+
+def load_wikisource(manifest: dict, priority: int = 9) -> list[Document]:
+    docs: list[Document] = []
+    for entry in manifest.get("wikisource", []):
+        p = RAW_DIR / "wikisource" / f"{entry['id']}.json"
+        if not p.exists():
+            continue
+        data = json.loads(p.read_text(encoding="utf-8"))
+        wikitexts = [ch["wikitext"] for ch in data["chapters"]]
+        if stop := entry.get("stop_at_heading"):
+            wikitexts = _cut_at_heading(wikitexts, stop, entry["id"])
+        text = "\n\n".join(wikitext_to_text(w) for w in wikitexts)
+        text = normalize_text(text)
+        if len(text) < 200:
+            continue
+        docs.append(
+            Document(
+                id=f"wikisource:{entry['id']}",
+                source="wikisource",
+                genre=entry.get("genre", "prosa"),
+                author=entry["author"],
+                title=entry["title"],
+                priority=int(entry.get("priority", priority)),
                 text=text,
             )
         )
@@ -783,6 +915,11 @@ def main() -> None:
     gb_docs = load_gutenberg(manifest, 9)
     print(f"  gutenberg:       {len(gb_docs):5d} libros")
     all_docs.extend(gb_docs)
+
+    # 8. wikisource
+    ws_docs = load_wikisource(manifest)
+    print(f"  wikisource:      {len(ws_docs):5d} obras")
+    all_docs.extend(ws_docs)
 
     print(f"\nTotal bruto extraído: {len(all_docs)} documentos. Deduplicando...")
     kept, dedup_log = deduplicate(all_docs)

@@ -1,5 +1,14 @@
 # Manifiesto declarativo del corpus Capa 1 ("Oro Puro" — Siglo de Oro español, s. XVI–XVII)
 # Usado por rocinante/data/fetch.py y rocinante/data/clean.py
+#
+# Licencias: las obras son de dominio público (autores muertos hace siglos), pero las
+# ediciones digitales pueden tener derechos propios (en España, p. ej., el art. 129 LPI
+# protege ciertas ediciones, y existe el derecho sui generis sobre bases de datos).
+# Cada fuente declara:
+#   license      -> licencia del recurso tal como la publica su autor
+#   restrictions -> qué implica para publicar el corpus o el modelo ("ninguna",
+#                   "atribución", "no comercial", "sin licencia declarada"...)
+# El resumen legible y las citas están en README.md, sección "Fuentes y atribuciones".
 
 [[github]]
 id = "caldracor"
@@ -8,6 +17,9 @@ genre = "teatro"
 format = "tei-drama"
 priority = 10
 notes = "205 obras de Pedro Calderón de la Barca en XML-TEI (DraCor)"
+license = "CC0-1.0"
+license_url = "https://creativecommons.org/publicdomain/zero/1.0/"
+restrictions = "ninguna (atribución por cortesía)"
 
 [[github]]
 id = "estilometria"
@@ -16,6 +28,9 @@ genre = "mixed"
 format = "estilometria-sdo"
 priority = 5
 notes = "Subcarpeta Siglo_de_Oro: 346 comedias, 21 entremeses, 67 novelas barrocas, romances de Góngora"
+license = "CC-BY-3.0"
+license_url = "https://creativecommons.org/licenses/by/3.0/"
+restrictions = "atribución"
 
 [[github]]
 id = "novela_barroca"
@@ -24,6 +39,8 @@ genre = "prosa"
 format = "txt-dir"
 priority = 8
 notes = "Novelas barrocas y picarescas en UTF-8 limpio (Universidad de Valladolid)"
+license = "sin licencia declarada"
+restrictions = "sin licencia declarada: textos de Cervantes Virtual y de archivos de investigadores; no redistribuir sin permiso"
 
 [[github]]
 id = "adso_sonetos"
@@ -32,6 +49,9 @@ genre = "poesia"
 format = "tei-poetry"
 priority = 10
 notes = ">5.000 sonetos del Siglo de Oro en XML-TEI (ADSO, Univ. Alicante)"
+license = "CC-BY-NC-4.0 (anotación métrica); textos sujetos al marco legal de Cervantes Virtual"
+license_url = "https://creativecommons.org/licenses/by-nc/4.0/"
+restrictions = "no comercial; textos con derechos de Cervantes Virtual"
 
 [[github]]
 id = "adso_lirica"
@@ -40,6 +60,9 @@ genre = "poesia"
 format = "tei-poetry"
 priority = 10
 notes = "Poesía lírica general del Siglo de Oro (romances, silvas, églogas, octavas)"
+license = "CC-BY-NC-4.0 (anotación métrica); textos sujetos al marco legal de Cervantes Virtual"
+license_url = "https://creativecommons.org/licenses/by-nc/4.0/"
+restrictions = "no comercial; textos con derechos de Cervantes Virtual"
 
 [[github]]
 id = "disco"
@@ -48,8 +71,13 @@ genre = "poesia"
 format = "tei-disco"
 priority = 7
 notes = "Diachronic Spanish Sonnet Corpus (filtramos solo s. XVI–XVII)"
+license = "CC-BY"
+restrictions = "atribución"
 
 # --- Project Gutenberg (obras clave del Siglo de Oro en prosa, crónicas, poesía y teatro) ---
+# Licencia: todas las entradas son "Public domain in the USA" según Project Gutenberg.
+# Fuera de EE. UU. dependen de la ley local (en España, mismas obras: dominio público).
+# Gutenberg pide quitar su marca y licencia al redistribuir: clean.py ya lo hace.
 
 [[gutenberg]]
 id = 2000
@@ -79,12 +107,6 @@ genre = "mixed"
 id = 320
 author = "Anónimo"
 title = "Vida de Lazarillo de Tormes"
-genre = "prosa"
-
-[[gutenberg]]
-id = 1619
-author = "Fernando de Rojas"
-title = "La Celestina"
 genre = "prosa"
 
 [[gutenberg]]
@@ -347,6 +369,7 @@ id = 77445
 author = "Juan Ruiz de Alarcón"
 title = "Las paredes oyen"
 genre = "teatro"
+notes = "Edición de 1924 (Editora Internacional, Buenos Aires): dominio público en EE. UU. desde 2020"
 
 [[gutenberg]]
 id = 18580
@@ -365,3 +388,23 @@ id = 76276
 author = "Agustín Moreto"
 title = "El lindo don Diego"
 genre = "teatro"
+
+# --- Wikisource (transcripciones revisadas de ediciones antiguas de dominio público) ---
+# El texto de las ediciones es dominio público. Las páginas de Wikisource se publican bajo
+# CC BY-SA 4.0; una transcripción fiel de un texto de dominio público no genera derechos
+# nuevos en EE. UU., pero por precaución se cita a Wikisource y la edición base.
+
+[[wikisource]]
+id = "celestina_1913"
+lang = "es"
+page = "La Celestina (1913)"
+author = "Fernando de Rojas"
+title = "La Celestina"
+genre = "prosa"
+priority = 9
+license = "Dominio público (ed. de Julio Cejador y Frauca, Madrid, La Lectura, 1913; Cejador murió en 1927); transcripción en Wikisource, CC-BY-SA-4.0"
+license_url = "https://creativecommons.org/licenses/by-sa/4.0/"
+restrictions = "atribución a Wikisource por precaución"
+# Al final, Cejador agrega un índice alfabético de refranes con citas (CORR., 61): no es Rojas
+stop_at_heading = "Refranes y frases proverbiales"
+notes = "Reemplaza a Gutenberg #1619 (ed. de R. S. Rudder, 1998, con copyright, y transcrita en ASCII sin ñ)"
