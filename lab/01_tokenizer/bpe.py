@@ -2,11 +2,26 @@ import collections
 import itertools
 import pathlib
 
+import regex
 
-def get_stats(ids: list[int]) -> dict[tuple[int, int], int]:
-    cnt = collections.Counter(itertools.pairwise(ids))
+PATTERN = regex.compile(
+    r" ?\p{L}+"  # espacio opcional + letras (ej: "En", " lugar", " vivía")
+    r"| ?\p{N}{1,3}"  # números en bloques de 1 a 3 dígitos
+    r"| ?[^\s\p{L}\p{N}]+"  # puntuación/símbolos separados de las letras (ej: ",", " ¿", " —")
+    r"|\s*[\r\n]+|\s+"  # saltos de línea y espacios sueltos
+)
 
-    return dict(cnt)
+
+def get_stats(
+    ids: list[int],
+    counts: collections.Counter[tuple[int, int]] | None = None,
+) -> collections.Counter[tuple[int, int]]:
+    if counts is None:
+        counts = collections.Counter()
+
+    counts.update(itertools.pairwise(ids))
+
+    return counts
 
 
 def merge(ids: list[int], pair: tuple[int, int], idx: int) -> list[int]:
@@ -35,26 +50,33 @@ def merge(ids: list[int], pair: tuple[int, int], idx: int) -> list[int]:
 def train(
     text: str, vocab_size: int
 ) -> tuple[dict[tuple[int, int], int], dict[int, bytes]]:
-    ids = list(text.encode("utf-8"))
-    orig_len = len(ids)
+
+    chunks = PATTERN.findall(text)
+    chunks_ids = [list(c.encode("utf-8")) for c in chunks]
+
+    orig_len = sum(len(chunk) for chunk in chunks_ids)
     num_merges = vocab_size - 256
 
     merges: dict[tuple[int, int], int] = {}
     vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}
 
     for i in range(num_merges):
-        stats = get_stats(ids)
+        stats: collections.Counter[tuple[int, int]] = collections.Counter()
+
+        for chunk in chunks_ids:
+            get_stats(chunk, stats)
 
         if not stats:
             break
 
         pair_selected = max(stats, key=lambda p: stats[p])
         new_idx = 256 + i
-        ids = merge(ids, pair_selected, new_idx)
+        chunks_ids = [merge(chunk, pair_selected, new_idx) for chunk in chunks_ids]
         merges[pair_selected] = new_idx
         vocab[new_idx] = vocab[pair_selected[0]] + vocab[pair_selected[1]]
 
-    print(f"Compress percent {len(ids) * 100 / orig_len}%")
+    final_len = sum(len(chunk) for chunk in chunks_ids)
+    print(f"Compress percent {final_len * 100 / orig_len}%")
     return merges, vocab
 
 
@@ -63,7 +85,7 @@ def decode(ids: list[int], vocab: dict[int, bytes]) -> str:
     return output.decode("utf-8", errors="replace")
 
 
-def encode(text: str, merges: dict[tuple[int, int], int]) -> list[int]:
+def _encode_chunk(text: str, merges: dict[tuple[int, int], int]) -> list[int]:
 
     ids = list(text.encode("utf-8"))
 
@@ -77,6 +99,16 @@ def encode(text: str, merges: dict[tuple[int, int], int]) -> list[int]:
         ids = merge(ids, pair_selected, merges[pair_selected])
 
     return ids
+
+
+def encode(text: str, merges: dict[tuple[int, int], int]) -> list[int]:
+    chunks = PATTERN.findall(text)
+
+    output = []
+    for chunk in chunks:
+        output += _encode_chunk(chunk, merges)
+
+    return output
 
 
 text = "En un lugar de la Mancha, ¿cómo vivía un hidalgo? —dijo—"
@@ -131,3 +163,6 @@ print(
         for i in encode(text, merges_quixote)
     ]
 )
+
+
+print(PATTERN.findall(text))
