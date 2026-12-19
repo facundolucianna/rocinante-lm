@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import argparse
 import html
-import importlib.util
 import json
 import time
 from collections import Counter
 from pathlib import Path
+
+from rocinante_bpe import Tokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_PATH = ROOT / "data" / "samples" / "siglo_de_oro_sample.txt"
@@ -26,7 +27,7 @@ OUT_DIR = Path(__file__).resolve().parent / "out"
 OUT_HTML = OUT_DIR / "tokens.html"
 OUT_MODEL = OUT_DIR / "tokenizer.json"
 
-SPECIAL_TOKENS = ("<|endoftext|>", "<|bos|>")
+SPECIAL_TOKENS = ("<|endoftext|>",)
 
 # Paleta de 8 colores suaves sobre fondo oscuro para alternar tokens adyacentes
 TOKEN_COLORS = [
@@ -39,18 +40,6 @@ TOKEN_COLORS = [
     ("rgba(239, 68, 68, 0.22)", "rgba(248, 113, 113, 0.45)"),  # coral
     ("rgba(132, 204, 22, 0.22)", "rgba(163, 230, 53, 0.45)"),  # lima
 ]
-
-
-def _load_tokenizer_cls():
-    module_path = Path(__file__).resolve().parent / "tokenizer.py"
-    spec = importlib.util.spec_from_file_location("lab_tokenizer", module_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.Tokenizer
-
-
-Tokenizer = _load_tokenizer_cls()
 
 
 def fmt_int(n: int) -> str:
@@ -76,17 +65,29 @@ def render_visible_ws(text: str) -> str:
     return "".join(parts)
 
 
-def build_sample_texts(corpus: str) -> list[tuple[str, str, str, set[str] | None]]:
+def build_sample_texts(
+    corpus: str, special_tokens: dict[str, int]
+) -> list[tuple[str, str, str, set[str] | None]]:
     """Devuelve lista de (titulo, descripcion, texto, allowed_special)."""
     lines = corpus.splitlines()
     quijote_prosa = "\n".join(lines[:5]).strip()
     quijote_dialogo = "\n".join(lines[16:39]).strip()
     calderon_verso = "\n".join(lines[384:424]).strip()
 
+    has_bos = "<|bos|>" in special_tokens
+    eot = (
+        "<|endoftext|>"
+        if "<|endoftext|>" in special_tokens
+        else next(iter(special_tokens), "")
+    )
+    bos = "<|bos|>" if has_bos else ""
     dos_obras = (
-        "<|bos|>En un lugar de la Mancha, de cuyo nombre no quiero acordarme, "
-        "no ha mucho tiempo que vivía un hidalgo.<|endoftext|>\n"
-        "<|bos|>¿Y teniendo yo más alma,\ntengo menos libertad?<|endoftext|>"
+        f"{bos}En un lugar de la Mancha, de cuyo nombre no quiero acordarme, "
+        f"no ha mucho tiempo que vivía un hidalgo.{eot}\n"
+        f"{bos}¿Y teniendo yo más alma,\ntengo menos libertad?{eot}"
+    )
+    special_desc_tokens = (
+        ", ".join(special_tokens.keys()) if special_tokens else "ninguno"
     )
 
     fuera_de_dominio = (
@@ -116,9 +117,9 @@ def build_sample_texts(corpus: str) -> list[tuple[str, str, str, set[str] | None
         ),
         (
             "Tokens especiales",
-            "Dos fragmentos separados por <|bos|> y <|endoftext|> (IDs reservados).",
+            f"Dos fragmentos separados por {special_desc_tokens} (IDs reservados).",
             dos_obras,
-            set(SPECIAL_TOKENS),
+            set(special_tokens.keys()) if special_tokens else None,
         ),
         (
             "Fuera de dominio (OOD)",
@@ -154,7 +155,8 @@ def build_html(
     vocab_total = vocab_base + vocab_merges + vocab_special
 
     # 1. Renderizar muestras interactivas
-    samples = build_sample_texts(corpus)
+    special_tokens = tok.special_tokens
+    samples = build_sample_texts(corpus, special_tokens)
     sample_tabs: list[str] = []
     sample_panels: list[str] = []
 
@@ -224,39 +226,9 @@ def build_html(
             f"</div>"
         )
 
-    # 2. Tabla de merges aprendidos
+    # 2. Merges ordenados (se renderizan dinámicamente en JS para escalar a 16k+ sin pesar el DOM)
     merges_sorted = sorted(tok.merges.items(), key=lambda kv: kv[1])
     total_merges = len(merges_sorted)
-    merge_rows: list[str] = []
-    for order, ((p0, p1), idx) in enumerate(merges_sorted):
-        b0 = tok.vocab[p0]
-        b1 = tok.vocab[p1]
-        res = tok.vocab[idx]
-        res_str = res.decode("utf-8", errors="replace")
-        has_non_ascii = any(b >= 128 for b in res)
-        classes = ["merge-row"]
-        if order < 100:
-            classes.append("first100")
-        if order >= max(0, total_merges - 100):
-            classes.append("last100")
-        if has_non_ascii:
-            classes.append("nonascii")
-
-        search_key = f"{idx} {res_str} {b0.decode('utf-8', errors='replace')} {b1.decode('utf-8', errors='replace')}".lower()
-        merge_rows.append(
-            f"<tr class='{' '.join(classes)}' data-search='{html.escape(search_key)}'>"
-            f"<td class='num'><code>{idx}</code></td>"
-            f"<td class='tok-cell'><code>{html.escape(repr(res_str))}</code></td>"
-            f"<td class='formula'>"
-            f"<code>{html.escape(fmt_bytes_repr(b0))}</code>"
-            f" <span class='plus'>+</span> "
-            f"<code>{html.escape(fmt_bytes_repr(b1))}</code>"
-            f" <span class='muted'>({p0}, {p1})</span>"
-            f"</td>"
-            f"<td class='num'>{len(res)} B</td>"
-            f"<td><code>{list(res)}</code></td>"
-            f"</tr>"
-        )
 
     # 3. Distribución de largo de tokens aprendidos + Top 20 más largos
     len_dist: Counter[int] = Counter(
@@ -318,6 +290,15 @@ def build_html(
         f"<button type='button' class='preset-btn' onclick='loadPreset({i})'>"
         f"{html.escape(title)}</button>"
         for i, (title, _, _, _) in enumerate(samples)
+    )
+
+    special_label_html = (
+        ", ".join(f"<code>{html.escape(k)}</code>" for k in special_tokens)
+        if special_tokens
+        else "ninguno"
+    )
+    default_pg_text = "En un lugar de la Mancha, ¿cómo vivía un hidalgo? —dijo—" + (
+        next(iter(special_tokens), "")
     )
 
     return f"""<!DOCTYPE html>
@@ -485,7 +466,7 @@ def build_html(
       <div style="flex:1"></div>
       <label class="chk">
         <input type="checkbox" id="pgSpecial" checked onchange="runPlayground()">
-        Tokens especiales (<code>&lt;|bos|&gt;</code>, <code>&lt;|endoftext|&gt;</code>)
+        Tokens especiales ({special_label_html})
       </label>
       <button type="button" id="btnIds" onclick="toggleIds()">Mostrar IDs</button>
       <button type="button" id="btnWs" onclick="toggleWs()">Espacios visibles (· / ↵)</button>
@@ -495,7 +476,7 @@ def build_html(
       class="pg-input"
       placeholder="Escribí acá tu texto (ej: En un lugar de la Mancha, ¿cómo vivía? —dijo— <|endoftext|>)..."
       oninput="runPlayground()"
-    >&lt;|bos|&gt;En un lugar de la Mancha, ¿cómo vivía un hidalgo? —dijo—&lt;|endoftext|&gt;</textarea>
+    >{html.escape(default_pg_text)}</textarea>
     <div class="pg-meta">
       <span id="pgStats"></span>
       <span id="pgRoundtrip"></span>
@@ -520,14 +501,14 @@ def build_html(
       <button id="mFirst" class="active" onclick="setMergeMode('first100')">Primeros 100</button>
       <button id="mLast" onclick="setMergeMode('last100')">Últimos 100</button>
       <button id="mNonAscii" onclick="setMergeMode('nonascii')">Tildes / UTF-8 multibyte</button>
-      <button id="mAll" onclick="setMergeMode('all')">Todos ({fmt_int(total_merges)})</button>
+      <span id="mergeCountInfo" class="muted" style="margin-left:auto"></span>
     </div>
     <div class="scroll-table">
       <table>
         <thead>
           <tr><th class="num">ID</th><th>Token</th><th>Fusión (p0 + p1)</th><th class="num">Largo</th><th>Bytes UTF-8</th></tr>
         </thead>
-        <tbody id="mergeBody">{"".join(merge_rows)}</tbody>
+        <tbody id="mergeBody"></tbody>
       </table>
     </div>
   </div>
@@ -778,7 +759,9 @@ function toggleWs() {{
 }}
 
 let mergeMode = 'first100';
-const modeBtns = {{ first100: 'mFirst', last100: 'mLast', nonascii: 'mNonAscii', all: 'mAll' }};
+const modeBtns = {{ first100: 'mFirst', last100: 'mLast', nonascii: 'mNonAscii' }};
+const MAX_MERGE_ROWS = 200;
+
 function setMergeMode(mode) {{
   mergeMode = mode;
   for (const [m, id] of Object.entries(modeBtns)) {{
@@ -786,13 +769,52 @@ function setMergeMode(mode) {{
   }}
   filterMerges();
 }}
+
 function filterMerges() {{
   const q = document.getElementById('mergeSearch').value.toLowerCase().trim();
-  for (const row of document.querySelectorAll('.merge-row')) {{
-    const modeOk = q ? true : (mergeMode === 'all' || row.classList.contains(mergeMode));
-    const qOk = !q || row.dataset.search.includes(q);
-    row.style.display = (modeOk && qOk) ? '' : 'none';
+  const merges = TOKENIZER_DATA.merges;
+  const total = merges.length;
+  const matched = [];
+
+  for (let order = 0; order < total; order++) {{
+    const [p0, p1, idx] = merges[order];
+    const res = VOCAB.get(idx);
+    if (!q) {{
+      if (mergeMode === 'first100' && order >= 100) continue;
+      if (mergeMode === 'last100' && order < Math.max(0, total - 100)) continue;
+      if (mergeMode === 'nonascii' && !res.some(b => b >= 128)) continue;
+    }} else {{
+      const s0 = UTF8_DEC.decode(VOCAB.get(p0));
+      const s1 = UTF8_DEC.decode(VOCAB.get(p1));
+      const sr = UTF8_DEC.decode(res);
+      const hay = `${{idx}} ${{sr}} ${{s0}} ${{s1}}`.toLowerCase();
+      if (!hay.includes(q)) continue;
+    }}
+    matched.push([p0, p1, idx]);
   }}
+
+  const shown = matched.slice(0, MAX_MERGE_ROWS);
+  const rows = [];
+  for (const [p0, p1, idx] of shown) {{
+    const b0 = VOCAB.get(p0);
+    const b1 = VOCAB.get(p1);
+    const res = VOCAB.get(idx);
+    rows.push(
+      `<tr>` +
+      `<td class="num"><code>${{idx}}</code></td>` +
+      `<td class="tok-cell"><code>${{escHtml(bytesToRepr(res))}}</code></td>` +
+      `<td class="formula"><code>${{escHtml(bytesToRepr(b0))}}</code> <span class="plus">+</span> ` +
+      `<code>${{escHtml(bytesToRepr(b1))}}</code> <span class="muted">(${{p0}}, ${{p1}})</span></td>` +
+      `<td class="num">${{res.length}} B</td>` +
+      `<td><code>[${{Array.from(res).join(', ')}}]</code></td>` +
+      `</tr>`
+    );
+  }}
+  document.getElementById('mergeBody').innerHTML = rows.join('');
+  document.getElementById('mergeCountInfo').textContent =
+    matched.length > MAX_MERGE_ROWS
+      ? `Mostrando ${{MAX_MERGE_ROWS}} de ${{matched.length}} coincidencias (refiná tu búsqueda)`
+      : `${{matched.length}} fusiones`;
 }}
 runPlayground();
 filterMerges();
