@@ -15,11 +15,13 @@ PATTERN = regex.compile(
 def get_stats(
     ids: list[int],
     counts: collections.Counter[tuple[int, int]] | None = None,
+    weight: int = 1,
 ) -> collections.Counter[tuple[int, int]]:
     if counts is None:
         counts = collections.Counter()
 
-    counts.update(itertools.pairwise(ids))
+    for pair in itertools.pairwise(ids):
+        counts[pair] += weight
 
     return counts
 
@@ -50,11 +52,12 @@ def merge(ids: list[int], pair: tuple[int, int], idx: int) -> list[int]:
 def train(
     text: str, vocab_size: int
 ) -> tuple[dict[tuple[int, int], int], dict[int, bytes]]:
+    assert vocab_size >= 256, "vocab_size debe ser >= 256"
 
-    chunks = PATTERN.findall(text)
-    chunks_ids = [list(c.encode("utf-8")) for c in chunks]
+    chunks = collections.Counter(PATTERN.findall(text))
+    chunks_ids = [(list(c.encode("utf-8")), freq) for c, freq in chunks.items()]
 
-    orig_len = sum(len(chunk) for chunk in chunks_ids)
+    orig_len = sum(len(ids) * freq for ids, freq in chunks_ids)
     num_merges = vocab_size - 256
 
     merges: dict[tuple[int, int], int] = {}
@@ -63,20 +66,23 @@ def train(
     for i in range(num_merges):
         stats: collections.Counter[tuple[int, int]] = collections.Counter()
 
-        for chunk in chunks_ids:
-            get_stats(chunk, stats)
+        for ids, freq in chunks_ids:
+            get_stats(ids, stats, weight=freq)
 
         if not stats:
             break
 
         pair_selected = max(stats, key=lambda p: stats[p])
         new_idx = 256 + i
-        chunks_ids = [merge(chunk, pair_selected, new_idx) for chunk in chunks_ids]
+        chunks_ids = [
+            (merge(ids, pair_selected, new_idx), freq) for ids, freq in chunks_ids
+        ]
         merges[pair_selected] = new_idx
         vocab[new_idx] = vocab[pair_selected[0]] + vocab[pair_selected[1]]
 
-    final_len = sum(len(chunk) for chunk in chunks_ids)
-    print(f"Compress percent {final_len * 100 / orig_len}%")
+    final_len = sum(len(ids) * freq for ids, freq in chunks_ids)
+    if orig_len:
+        print(f"Compress percent {final_len * 100 / orig_len:.2f}%")
     return merges, vocab
 
 
@@ -111,58 +117,58 @@ def encode(text: str, merges: dict[tuple[int, int], int]) -> list[int]:
     return output
 
 
-text = "En un lugar de la Mancha, ¿cómo vivía un hidalgo? —dijo—"
+if __name__ == "__main__":
+    text = "En un lugar de la Mancha, ¿cómo vivía un hidalgo? —dijo—"
 
-text_list = list(text.encode("utf-8"))
+    text_list = list(text.encode("utf-8"))
 
-print("Texto a encodear en UTF-8")
-print(text)
-print("Bytes UTF-8")
-print(text_list)
+    print("Texto a encodear en UTF-8")
+    print(text)
+    print("Bytes UTF-8")
+    print(text_list)
 
-print("-----")
-print(f"Largo del string: {len(text)}")
-print(f"Largo de IDs: {len(text_list)}")
+    print("-----")
+    print(f"Largo del string: {len(text)}")
+    print(f"Largo de IDs: {len(text_list)}")
 
-# Los bytes de utf-8 son mas porque es variante en tamaño dependiendo del caracter.
+    # Los bytes de utf-8 son mas porque es variante en tamaño dependiendo del caracter.
 
-print("Vemos los caracteres que son mas de 1 byte")
-for c in text:
-    if len(c.encode("utf-8")) > 1:
-        print(c)
+    print("Vemos los caracteres que son mas de 1 byte")
+    for c in text:
+        if len(c.encode("utf-8")) > 1:
+            print(c)
 
-print("Creamos pares de ejemplo")
-pairs = get_stats(text_list)
-print(pairs)
+    print("Creamos pares de ejemplo")
+    pairs = get_stats(text_list)
+    print(pairs)
 
-print("Creamos merges de ejemplo")
-test_merge = merge(text_list, (110, 32), 999)
-print(text_list)
-print(test_merge)
+    print("Creamos merges de ejemplo")
+    test_merge = merge(text_list, (110, 32), 999)
+    print(text_list)
+    print(test_merge)
 
-print("Probamos ahora training")
-with open(
-    pathlib.Path(__file__).resolve().parents[2] / "data/samples/siglo_de_oro_sample.txt"
-) as f:
-    text_quixote = f.read()[:20_000]
+    print("Probamos ahora training")
+    sample_path = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "data/samples/siglo_de_oro_sample.txt"
+    )
+    with open(sample_path, encoding="utf-8") as f:
+        text_quixote = f.read()[:20_000]
 
-merges_quixote, vocab_quixote = train(text_quixote, 306)
+    merges_quixote, vocab_quixote = train(text_quixote, 306)
 
-for idx in range(256, 276):
-    print(idx, repr(vocab_quixote[idx].decode("utf-8", errors="replace")))
+    for idx in range(256, 276):
+        print(idx, repr(vocab_quixote[idx].decode("utf-8", errors="replace")))
 
-print("Probamos decode")
-print(decode(encode(text, merges_quixote), vocab_quixote))
+    print("Probamos decode")
+    print(decode(encode(text, merges_quixote), vocab_quixote))
 
-print("Probamos encode")
-print(encode("Python 3.12 🚀 ¡hola!", merges_quixote))
+    print("Probamos encode")
+    print(encode("Python 3.12 🚀 ¡hola!", merges_quixote))
 
-print(
-    [
-        vocab_quixote[i].decode("utf-8", errors="replace")
-        for i in encode(text, merges_quixote)
-    ]
-)
-
-
-print(PATTERN.findall(text))
+    print(
+        [
+            vocab_quixote[i].decode("utf-8", errors="replace")
+            for i in encode(text, merges_quixote)
+        ]
+    )
