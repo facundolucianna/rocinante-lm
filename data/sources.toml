@@ -9,6 +9,13 @@
 #   restrictions -> qué implica para publicar el corpus o el modelo ("ninguna",
 #                   "atribución", "no comercial", "sin licencia declarada"...)
 # El resumen legible y las citas están en README.md, sección "Fuentes y atribuciones".
+#
+# Fuentes EXCLUIDAS por licencia (ver README):
+#   - NovelaBarroca (7PartidasDigital): sin licencia declarada. 54 de sus 55 obras ya
+#     están en estilometria/Gutenberg; la restante (Diálogo entre Cilenia y Selanio) se
+#     toma de la edición de 1874 en Internet Archive (dominio público).
+#   - ADSO sonetos y lírica (Univ. Alicante): textos de Cervantes Virtual, cuyo marco legal
+#     solo permite uso personal sin redistribución. Reemplazado por poesía de Wikisource.
 
 [[github]]
 id = "caldracor"
@@ -31,38 +38,6 @@ notes = "Subcarpeta Siglo_de_Oro: 346 comedias, 21 entremeses, 67 novelas barroc
 license = "CC-BY-3.0"
 license_url = "https://creativecommons.org/licenses/by/3.0/"
 restrictions = "atribución"
-
-[[github]]
-id = "novela_barroca"
-url = "https://github.com/7PartidasDigital/NovelaBarroca.git"
-genre = "prosa"
-format = "txt-dir"
-priority = 8
-notes = "Novelas barrocas y picarescas en UTF-8 limpio (Universidad de Valladolid)"
-license = "sin licencia declarada"
-restrictions = "sin licencia declarada: textos de Cervantes Virtual y de archivos de investigadores; no redistribuir sin permiso"
-
-[[github]]
-id = "adso_sonetos"
-url = "https://github.com/bncolorado/CorpusSonetosSigloDeOro.git"
-genre = "poesia"
-format = "tei-poetry"
-priority = 10
-notes = ">5.000 sonetos del Siglo de Oro en XML-TEI (ADSO, Univ. Alicante)"
-license = "CC-BY-NC-4.0 (anotación métrica); textos sujetos al marco legal de Cervantes Virtual"
-license_url = "https://creativecommons.org/licenses/by-nc/4.0/"
-restrictions = "no comercial; textos con derechos de Cervantes Virtual"
-
-[[github]]
-id = "adso_lirica"
-url = "https://github.com/bncolorado/CorpusGeneralPoesiaLiricaCastellanaDelSigloDeOro.git"
-genre = "poesia"
-format = "tei-poetry"
-priority = 10
-notes = "Poesía lírica general del Siglo de Oro (romances, silvas, églogas, octavas)"
-license = "CC-BY-NC-4.0 (anotación métrica); textos sujetos al marco legal de Cervantes Virtual"
-license_url = "https://creativecommons.org/licenses/by-nc/4.0/"
-restrictions = "no comercial; textos con derechos de Cervantes Virtual"
 
 [[github]]
 id = "disco"
@@ -408,3 +383,280 @@ restrictions = "atribución a Wikisource por precaución"
 # Al final, Cejador agrega un índice alfabético de refranes con citas (CORR., 61): no es Rojas
 stop_at_heading = "Refranes y frases proverbiales"
 notes = "Reemplaza a Gutenberg #1619 (ed. de R. S. Rudder, 1998, con copyright, y transcrita en ASCII sin ñ)"
+
+
+# --- Wikisource: poesía del Siglo de Oro (reemplaza a ADSO) ---
+# Una entrada por poeta (s. XVI–XVII, en orden cronológico aproximado). Se toman:
+#   sections -> enlaces de la página "Autor:" bajo esos títulos de sección (solo poesía;
+#               se excluyen teatro, prosa, cartas, etc.)
+#   works    -> obras puntuales (para autores cuya página mezcla enlaces ajenos)
+#   prefixes -> páginas cuyo título empieza así (p. ej. "Parnaso español 123")
+#   author_key -> texto que debe aparecer en el autor declarado por cada página (campo
+#               "autor" del encabezado): descarta obras ajenas enlazadas desde la ficha
+# Sin transcripción en Wikisource (dic. 2026): Gutierre de Cetina, Fernández de Andrada
+# (Epístola moral a Fabio), Jáuregui; de Lope casi solo hay teatro transcrito.
+# Cada página descargada es un documento. Licencia: textos de dominio público,
+# transcripciones de Wikisource bajo CC BY-SA 4.0 (se cita por precaución).
+
+[[wikisource_poet]]
+id = "garcilaso"
+author_key = "Garcilaso"
+author = "Garcilaso de la Vega"
+author_page = "Autor:Garcilaso de la Vega"
+sections = ["Canciones", "Elegías", "Epístola", "Églogas", "Coplas", "Sonetos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "boscan"
+author_key = "Boscán"
+author = "Juan Boscán"
+author_page = "Autor:Juan Boscán"
+sections = ["Epístolas", "Poesías", "Sonetos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "castillejo"
+author_key = "Castillejo"
+author = "Cristóbal de Castillejo"
+works = ["A una dama llamada Ana", "A una dama llamada Ángela", "A una señora llamada Mencía", "Al amor (Cristóbal de Castillejo)", "Visita de amor", "¡Amor dulce y poderoso!"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "hurtado_mendoza"
+author_key = "Hurtado de Mendoza"
+author = "Diego Hurtado de Mendoza"
+author_page = "Autor:Diego Hurtado de Mendoza"
+sections = ["Poesías", "Sonetos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "fray_luis"
+author_key = "Luis de León"
+author = "Fray Luis de León"
+author_page = "Autor:Fray Luis de León"
+sections = ["Poesías", "Sonetos", "Traducciones al español"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "juan_de_la_cruz"
+author_key = "Juan de la Cruz"
+author = "San Juan de la Cruz"
+author_page = "Autor:Juan de la Cruz"
+sections = ["Poemas Mayores", "Glosas", "Cantares", "Romances"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "santa_teresa"
+author_key = "Teresa de Jesús"
+author = "Santa Teresa de Jesús"
+author_page = "Autor:Santa Teresa de Jesús"
+sections = ["Poesía"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "herrera"
+author_key = "Herrera"
+author = "Fernando de Herrera"
+author_page = "Autor:Fernando de Herrera"
+sections = ["Sonetos", "Canciones", "Églogas"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "francisco_de_la_torre"
+author_key = "Francisco de la Torre"
+author = "Francisco de la Torre"
+author_page = "Autor:Francisco de la Torre"
+sections = ["Sonetos", "Odas"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "alcazar"
+author_key = "Alcázar"
+author = "Baltasar del Alcázar"
+author_page = "Autor:Baltasar del Alcázar"
+sections = ["Poesías"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "gil_polo"
+author_key = "Gil Polo"
+author = "Gaspar Gil Polo"
+works = ["En el campo venturoso", "Mi sufrimiento cansado", "Después que mal me quisiste", "Morir debiera sin verte", "No es ciego Amor", "Quien libre está", "Si os pesa de ser querida", "Tan alegres sentimientos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "ercilla"
+author_key = "Ercilla"
+author = "Alonso de Ercilla"
+works = ["La araucana"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "cervantes_poesia"
+author_key = "Cervantes"
+author = "Miguel de Cervantes"
+author_page = "Autor:Miguel de Cervantes"
+sections = ["Poesías"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "lupercio_argensola"
+author_key = "Lupercio"
+author = "Lupercio Leonardo de Argensola"
+author_page = "Autor:Lupercio Leonardo de Argensola"
+sections = ["Sonetos", "Canciones"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "bartolome_argensola"
+author_key = "Bartolomé"
+author = "Bartolomé Leonardo de Argensola"
+author_page = "Autor:Bartolomé Leonardo de Argensola"
+sections = ["Poesías"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "gongora"
+author_key = "Góngora"
+author = "Luis de Góngora"
+author_page = "Autor:Luis de Góngora y Argote"
+sections = ["Décimas", "Romances", "Letrillas", "Canciones y otros poemas de arte mayor", "Sonetos", "Por orden cronológico:", "Silvas", "Madrigales", "Octavas", "Quintillas", "Redondillas", "Tercetos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "lope_poesia"
+author_key = "Lope de Vega"
+author = "Lope de Vega"
+author_page = "Autor:Félix Lope de Vega y Carpio"
+sections = ["Obras poéticas"]
+works = ["Rimas (Lope de Vega)", "Rimas sacras", "La Gatomaquia"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "quevedo_poesia"
+author_key = "Quevedo"
+author = "Francisco de Quevedo"
+author_page = "Autor:Francisco de Quevedo"
+sections = ["Poesía", "Sonetos"]
+prefixes = ["Parnaso español"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "medrano"
+author_key = "Medrano"
+author = "Francisco de Medrano"
+author_page = "Autor:Francisco de Medrano"
+sections = ["Odas", "Sonetos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "arguijo"
+author_key = "Arguijo"
+author = "Juan de Arguijo"
+author_page = "Autor:Juan de Arguijo"
+sections = ["Sonetos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "rioja"
+author_key = "Rioja"
+author = "Francisco de Rioja"
+author_page = "Autor:Francisco de Rioja"
+sections = ["Poesías", "Sonetos", "Sonetos Amorosos", "Sonetos Morales", "Silvas", "Sextina"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "carrillo"
+author_key = "Carrillo"
+author = "Luis Carrillo y Sotomayor"
+author_page = "Autor:Luis Carrillo y Sotomayor"
+sections = ["Sonetos", "Canciones y otros poemas de arte mayor", "Églogas", "Romances", "Redondillas"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "espinosa"
+author_key = "Espinosa"
+author = "Pedro Espinosa"
+author_page = "Autor:Pedro Espinosa"
+sections = ["Poesía", "Versos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "soto_de_rojas"
+author_key = "Soto de Rojas"
+author = "Pedro Soto de Rojas"
+author_page = "Autor:Pedro Soto de Rojas"
+sections = ["Sonetos"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "polo_de_medina"
+author_key = "Polo de Medina"
+author = "Jacinto Polo de Medina"
+works = ["Fábula de Apolo y Dafne"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "calderon_poesia"
+author_key = "Calderón"
+author = "Pedro Calderón de la Barca"
+author_page = "Autor:Pedro Calderón de la Barca"
+sections = ["Poesías", "Sonetos", "Romances"]
+genre = "poesia"
+priority = 10
+
+[[wikisource_poet]]
+id = "sor_juana"
+author_key = "Juana Inés"
+author = "Sor Juana Inés de la Cruz"
+author_page = "Autor:Sor Juana Inés de la Cruz"
+sections = ["Poemas", "Sonetos"]
+genre = "poesia"
+priority = 10
+
+# --- Internet Archive (OCR de ediciones antiguas de dominio público) ---
+
+[[archive]]
+id = "cilenia_selanio"
+identifier = "AMont13230"
+author = "Anónimo"
+title = "Diálogo entre Cilenia y Selanio sobre la vida del campo"
+genre = "prosa"
+priority = 8
+license = "Public Domain Mark 1.0 (Adolfo de Castro, Varias obras inéditas de Cervantes, Madrid, 1874; ejemplar de la Biblioteca de la Universidad de Sevilla)"
+license_url = "https://creativecommons.org/publicdomain/mark/1.0/"
+restrictions = "ninguna"
+notes = "Diálogo anónimo del s. XVI (Castro lo atribuyó a Cervantes). Reemplaza al de NovelaBarroca. Castro escribe 'Sillenia'"
+# Recorte y limpieza del OCR (ver clean.ocr_to_text)
+start_marker = "SOBRE LA VIDA DEL CAMPO."
+end_marker = "FINIS."
+page_headers = ['^DI[AÁ]LOGO$', '^«? ?ENTRE( .*LA[NX]IO\.?( [IVXLC]+)?)?$']
+
+[archive.speakers]  # regex de las variantes del OCR -> nombre canónico
+"SELANIO." = '^SEL[A-Za-z1]{3,6} ?[.;:,]$'
+"SILLENIA." = '^S[I1][L1][A-Za-z1]{4,5} ?[.;:,]$'

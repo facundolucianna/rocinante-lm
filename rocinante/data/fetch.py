@@ -6,6 +6,7 @@ Uso:
     uv run python -m rocinante.data.fetch --only github
     uv run python -m rocinante.data.fetch --only gutenberg
     uv run python -m rocinante.data.fetch --only wikisource
+    uv run python -m rocinante.data.fetch --only archive
 """
 
 from __future__ import annotations
@@ -107,9 +108,16 @@ def _wikisource_api(lang: str, params: dict, retries: int = 5) -> dict:
     return data
 
 
-def _wikisource_pages(lang: str, titles: list[str]) -> list[dict]:
-    """Wikitext + revid de varias páginas, en el orden pedido (lotes de 50 por pedido)."""
+def _wikisource_pages(
+    lang: str, titles: list[str], missing_ok: bool = False
+) -> list[dict]:
+    """Wikitext + revid de varias páginas, en el orden pedido (lotes de 50 por pedido).
+
+    Sigue redirecciones. Con `missing_ok`, las páginas inexistentes se omiten (los
+    índices de autor a veces enlazan poemas todavía sin crear).
+    """
     by_title: dict[str, dict] = {}
+    alias: dict[str, str] = {}
     for i in range(0, len(titles), 50):
         batch = titles[i : i + 50]
         data = _wikisource_api(
@@ -120,10 +128,16 @@ def _wikisource_pages(lang: str, titles: list[str]) -> list[dict]:
                 "rvprop": "ids|content",
                 "rvslots": "main",
                 "titles": "|".join(batch),
+                "redirects": 1,
             },
         )
-        for page in data["query"]["pages"]:
-            if page.get("missing"):
+        q = data["query"]
+        for r in q.get("normalized", []) + q.get("redirects", []):
+            alias[r["from"]] = r["to"]
+        for page in q["pages"]:
+            if page.get("missing") or page.get("invalid"):
+                if missing_ok:
+                    continue
                 raise RuntimeError(f"Wikisource: no existe la página {page['title']!r}")
             rev = page["revisions"][0]
             by_title[page["title"]] = {
@@ -132,7 +146,16 @@ def _wikisource_pages(lang: str, titles: list[str]) -> list[dict]:
                 "wikitext": rev["slots"]["main"]["content"],
             }
         time.sleep(1.0)
-    return [by_title[t] for t in titles]
+
+    def resolve(t: str) -> str:
+        seen = set()
+        while t in alias and t not in seen:
+            seen.add(t)
+            t = alias[t]
+        return t
+
+    ordered = [by_title.get(resolve(t)) for t in titles]
+    return list({p["title"]: p for p in ordered if p is not None}.values())
 
 
 def fetch_wikisource_work(entry: dict, force: bool = False) -> bool:
@@ -153,7 +176,9 @@ def fetch_wikisource_work(entry: dict, force: bool = False) -> bool:
         dict.fromkeys(re.findall(rf"\[\[({prefix}[^|\]#]+)", index["wikitext"]))
     )
     if not subpages:
-        raise RuntimeError(f"Wikisource {entry['page']!r}: el índice no enlaza subpáginas")
+        raise RuntimeError(
+            f"Wikisource {entry['page']!r}: el índice no enlaza subpáginas"
+        )
     chapters = _wikisource_pages(lang, subpages)
 
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -167,12 +192,191 @@ def fetch_wikisource_work(entry: dict, force: bool = False) -> bool:
     return True
 
 
+_HEADING_RE = re.compile(r"^(=+)\s*(.*?)\s*=+\s*$")
+_LINK_RE = re.compile(r"\[\[([^|\]#]+)")
+
+
+def _section_links(wikitext: str, sections: list[str] | None) -> list[str]:
+    """Enlaces a páginas del espacio principal que aparecen bajo los títulos pedidos.
+
+    Un enlace cuenta si su título de sección o cualquiera de sus ancestros está en
+    `sections` (comparación exacta). Sin `sections`, se toman todos los enlaces.
+    """
+    stack: list[tuple[int, str]] = []
+    wanted = set(sections or [])
+    links: list[str] = []
+    for line in wikitext.splitlines():
+        if m := _HEADING_RE.match(line.strip()):
+            level = len(m.group(1))
+            stack = [(lv, t) for lv, t in stack if lv < level] + [(level, m.group(2))]
+            continue
+        if sections is not None and not any(t in wanted for _, t in stack):
+            continue
+        for target in _LINK_RE.findall(line):
+            target = target.strip()
+            if ":" in target or not target:  # Autor:, Portal:, Archivo:, interwikis...
+                continue
+            links.append(target[0].upper() + target[1:])
+    return list(dict.fromkeys(links))
+
+
+def _template_body(wikitext: str, name: str) -> str:
+    """Texto de la primera plantilla `{{name ...}}` (con llaves anidadas), o ""."""
+    m = re.search(r"\{\{\s*" + re.escape(name), wikitext, re.IGNORECASE)
+    if not m:
+        return ""
+    depth, i = 0, m.start()
+    while i < len(wikitext):
+        if wikitext.startswith("{{", i):
+            depth += 1
+            i += 2
+        elif wikitext.startswith("}}", i):
+            depth -= 1
+            i += 2
+            if depth == 0:
+                return wikitext[m.start() : i]
+        else:
+            i += 1
+    return wikitext[m.start() :]
+
+
+def _child_links(page: dict) -> list[str]:
+    """Partes de una obra: subpáginas (`Título/...`) y enlaces de su `{{Índice auxiliar}}`."""
+    prefix = re.escape(page["title"]) + "/"
+    links = re.findall(rf"\[\[({prefix}[^|\]#]+)", page["wikitext"])
+    index = _template_body(page["wikitext"], "Índice auxiliar")
+    for target in _LINK_RE.findall(index):
+        target = target.strip()
+        if target.startswith(
+            "/"
+        ):  # enlace relativo: [[/I|I]] = subpágina de esta página
+            target = page["title"] + target.rstrip("/")
+        if ":" not in target:
+            links.append(target)
+    return list(dict.fromkeys(links))
+
+
+def _render_html(lang: str, title: str) -> str:
+    """HTML renderizado de una página (resuelve la transclusión desde `Página:`)."""
+    data = _wikisource_api(
+        lang,
+        {
+            "action": "parse",
+            "page": title,
+            "prop": "text",
+            "disablelimitreport": 1,
+            "disableeditsection": 1,
+        },
+    )
+    time.sleep(1.0)
+    return data["parse"]["text"]
+
+
+def _prefix_pages(lang: str, prefix: str) -> list[str]:
+    titles: list[str] = []
+    cont: dict = {}
+    while True:
+        data = _wikisource_api(
+            lang,
+            {
+                "action": "query",
+                "list": "allpages",
+                "apprefix": prefix,
+                "apnamespace": 0,
+                "aplimit": 500,
+                **cont,
+            },
+        )
+        titles += [p["title"] for p in data["query"]["allpages"]]
+        if "continue" not in data:
+            return titles
+        cont = {"apcontinue": data["continue"]["apcontinue"]}
+
+
+def fetch_wikisource_poet(entry: dict, force: bool = False) -> bool:
+    """Descarga la poesía de un autor de Wikisource.
+
+    Junta: los enlaces de su página `Autor:` bajo las secciones listadas en `sections`,
+    las obras de `works` y las páginas cuyo título empieza con algún `prefixes`.
+    Las obras con subpáginas (p. ej. "Rimas (Lope de Vega)") se expanden un nivel.
+    Guarda el wikitext crudo con `revid` en `data/raw/wikisource/<id>.json`.
+    """
+    dest = RAW_DIR / "wikisource" / f"{entry['id']}.json"
+    if dest.exists() and dest.stat().st_size > 0 and not force:
+        return False
+
+    lang = entry.get("lang", "es")
+    titles: list[str] = []
+    if author_page := entry.get("author_page"):
+        (author,) = _wikisource_pages(lang, [author_page])
+        titles += _section_links(author["wikitext"], entry.get("sections"))
+    titles += entry.get("works", [])
+    for prefix in entry.get("prefixes", []):
+        titles += _prefix_pages(lang, prefix)
+    titles = list(dict.fromkeys(titles))
+
+    pages = _wikisource_pages(lang, titles, missing_ok=True)
+    # Obras divididas en partes: expandir hasta 3 niveles (obra -> parte -> canto)
+    seen = {p["title"] for p in pages}
+    frontier = pages
+    for _ in range(3):
+        children = [t for p in frontier for t in _child_links(p) if t not in seen]
+        if not children:
+            break
+        frontier = _wikisource_pages(
+            lang, list(dict.fromkeys(children)), missing_ok=True
+        )
+        seen |= {p["title"] for p in frontier} | set(children)
+        pages += frontier
+    # El texto de las páginas que transcluyen desde el espacio Página: solo existe renderizado
+    for page in pages:
+        if "<pages" in page["wikitext"]:
+            page["html"] = _render_html(lang, page["title"])
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"author_page": author_page, "pages": pages}
+    dest.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"  [ok] {dest.name} ({len(pages)} páginas) — {entry['author']}")
+    return True
+
+
+def fetch_archive_text(entry: dict, force: bool = False) -> bool:
+    """Descarga el texto OCR (`_djvu.txt`) de un ítem de Internet Archive."""
+    ident = entry["identifier"]
+    dest = RAW_DIR / "archive" / f"{ident}_djvu.txt"
+    if dest.exists() and dest.stat().st_size > 0 and not force:
+        return False
+    url = f"https://archive.org/download/{ident}/{ident}_djvu.txt"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    # archive.org redirige a un nodo de datos distinto en cada pedido; alguno puede
+    # estar caído, así que se reintenta
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = resp.read()
+            break
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt == 3:
+                raise
+            time.sleep(3.0 * (attempt + 1))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    print(
+        f"  [ok] {dest.name} ({len(data) / 1024:.0f} KB) — {entry['author']}: {entry['title']}"
+    )
+    return True
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Descarga las fuentes crudas de Capa 1.")
-    parser.add_argument("--force", action="store_true", help="Re-descarga aunque ya exista.")
+    parser = argparse.ArgumentParser(
+        description="Descarga las fuentes crudas de Capa 1."
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="Re-descarga aunque ya exista."
+    )
     parser.add_argument(
         "--only",
-        choices=["all", "github", "gutenberg", "wikisource"],
+        choices=["all", "github", "gutenberg", "wikisource", "archive"],
         default="all",
         help="Filtra qué tipo de fuente descargar.",
     )
@@ -203,7 +407,9 @@ def main() -> None:
             except (RuntimeError, OSError) as e:
                 print(f"  [ERROR] #{entry['id']} ({entry['title']}): {e}")
                 failed.append((int(entry["id"]), str(e)))
-        print(f"Resumen Gutenberg: {downloaded} descargados, {skipped} ya cacheados, {len(failed)} errores.")
+        print(
+            f"Resumen Gutenberg: {downloaded} descargados, {skipped} ya cacheados, {len(failed)} errores."
+        )
         if failed:
             raise SystemExit(1)
 
@@ -213,6 +419,18 @@ def main() -> None:
         for entry in works:
             if not fetch_wikisource_work(entry, force=args.force):
                 print(f"  [skip] wikisource/{entry['id']} ya existe")
+        poets = manifest.get("wikisource_poet", [])
+        print(f"\n=== Wikisource: poesía ({len(poets)} autores) ===")
+        for entry in poets:
+            if not fetch_wikisource_poet(entry, force=args.force):
+                print(f"  [skip] wikisource/{entry['id']} ya existe")
+
+    if args.only in ("all", "archive"):
+        items = manifest.get("archive", [])
+        print(f"\n=== Internet Archive ({len(items)} obras) ===")
+        for entry in items:
+            if not fetch_archive_text(entry, force=args.force):
+                print(f"  [skip] archive/{entry['identifier']} ya existe")
 
     print("\nDescarga completada.")
 

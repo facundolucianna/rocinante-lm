@@ -6,7 +6,9 @@ import pytest
 
 from rocinante.data.clean import (
     _cut_at_heading,
+    html_to_text,
     normalize_text,
+    ocr_to_text,
     strip_editorial_apparatus,
     strip_gutenberg_boilerplate,
     wikitext_to_text,
@@ -140,3 +142,65 @@ def test_cut_at_heading_drops_editorial_index() -> None:
     ]
     with pytest.raises(ValueError, match="stop_at_heading"):
         _cut_at_heading(chapters, "No existe", "x")
+
+
+def test_html_to_text_keeps_poem_and_drops_wikisource_chrome() -> None:
+    page = (
+        '<div class="mw-parser-output"><div id="conv-idiomas" style="display:none;">x</div>'
+        "<style>.a{b:c}</style>"
+        '<div class="noprint ws-noexport" id="headertemplate">Obras poéticas (1877)</div>'
+        '<div id="ws-data" class="ws-noexport" style="display:none">'
+        '<span class="ws-author">Autor:X</span></div>'
+        '<span><span class="pagenum" id="11" title="Página:x.pdf/45"></span></span>'
+        '<h3 class="ws-h3"><div>XVI.</div></h3>'
+        '<div class="poem"><p><span class="mw-poem-indented">Á la ribera de la mar sentada</span><br />'
+        'Sobre el sepulcro de Ayax Telamon,<sup class="reference">[1]</sup><br />\n'
+        "Moviendo contra Grecia indignacion.&#32;</p></div>"
+        '<ol class="references"><li>nota del editor</li></ol></div>'
+    )
+    assert html_to_text(page) == (
+        "XVI.\n\nÁ la ribera de la mar sentada\n"
+        "Sobre el sepulcro de Ayax Telamon,\n"
+        "Moviendo contra Grecia indignacion."
+    )
+
+
+def test_ocr_to_text_rebuilds_dialogue() -> None:
+    raw = (
+        "Introducción del editor...\n\nDIÁLOGO\n\nSOBRE  LA  VIDA  DEL  CAMPO.\n\n"
+        "SELANIO. \nCon  grandísimo  deseo  he  vivido , discreta  y her-\n"
+        "mosa  Señora  mia ; ¡ Dichoso\n\nXIV\n\nDIÁLOGO\n\npor  cierto !\n\n"
+        "SILLEKIA. \nUn  poco  más  blanda  la  mano.\n\n"
+        "ENTRE  S1LLENIA  Y SE  LANIO.  XxxV\n\n"
+        "SELAjSTIO. \nÉl  guarde  tanta  hermosura.\n\nFINIS.\n\nPARTE PRIMERA."
+    )
+    text = ocr_to_text(
+        raw,
+        "SOBRE LA VIDA DEL CAMPO.",
+        "FINIS.",
+        {
+            "SELANIO.": r"^SEL[A-Za-z1]{3,6} ?[.;:,]$",
+            "SILLENIA.": r"^S[I1][L1][A-Za-z1]{4,5} ?[.;:,]$",
+        },
+        [r"^DI[AÁ]LOGO$", r"^«? ?ENTRE( .*LA[NX]IO\.?( [IVXLC]+)?)?$"],
+    )
+    assert text == (
+        "SELANIO. Con grandísimo deseo he vivido, discreta y hermosa Señora mia; "
+        "¡Dichoso por cierto!\n\n"
+        "SILLENIA. Un poco más blanda la mano.\n\n"
+        "SELANIO. Él guarde tanta hermosura."
+    )
+
+
+def test_wikitext_to_text_keeps_content_of_formatting_templates() -> None:
+    wikitext = (
+        "{{Encabezado|título=[[La Bucólica]]|autor=Virgilio|traductor=Fray Luis}}\n"
+        "{{t2|Prólogo}}\n{{bc|<poem>\nTú, Títiro, a la sombra descansando\n"
+        "desta tendida haya</poem>}}\n{{c|*****}}\n"
+        "{{Pt|JUAN:|\n  ¡Bella ciudad!}}\n{{Vers|1|5|align=left}} Señor don Diego\n"
+        "{{Brecha|1em}}Ándeme yo caliente\n{{DP-100}}"
+    )
+    assert wikitext_to_text(wikitext) == (
+        "Prólogo\n\nTú, Títiro, a la sombra descansando\ndesta tendida haya\n\n"
+        "JUAN:\n¡Bella ciudad!\nSeñor don Diego\nÁndeme yo caliente"
+    )

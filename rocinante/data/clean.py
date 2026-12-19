@@ -12,6 +12,7 @@ Uso:
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 import statistics
@@ -19,6 +20,7 @@ import tomllib
 import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -100,7 +102,12 @@ def unwrap_gutenberg_prose(text: str) -> str:
             # Unir palabras cortadas con guión al final de renglón solo si no es diálogo
             joined = lines[0]
             for nxt in lines[1:]:
-                if joined.endswith("-") and not joined.endswith("--") and nxt and nxt[0].islower():
+                if (
+                    joined.endswith("-")
+                    and not joined.endswith("--")
+                    and nxt
+                    and nxt[0].islower()
+                ):
                     joined = joined[:-1] + nxt
                 else:
                     joined = joined + " " + nxt
@@ -175,6 +182,7 @@ def strip_gutenberg_boilerplate(text: str) -> str:
 # Estandarización de teatro (.txt y TEI-XML) -> estilo PERSONAJE: + [acotación]
 # ---------------------------------------------------------------------------
 
+
 def _local_tag(elem: ET.Element) -> str:
     return elem.tag.split("}", 1)[-1]
 
@@ -183,7 +191,9 @@ def _format_stage(raw: str) -> str:
     s = collapse_inline(raw)
     if not s:
         return ""
-    if (s.startswith("[") and s.endswith("]")) or (s.startswith("(") and s.endswith(")")):
+    if (s.startswith("[") and s.endswith("]")) or (
+        s.startswith("(") and s.endswith(")")
+    ):
         return f"[{s[1:-1].strip()}]"
     return f"[{s}]"
 
@@ -192,7 +202,11 @@ def _extract_tei_line(elem: ET.Element) -> str:
     """Extrae texto limpio de un verso <l> (evitando <w> con sílabas '|')."""
     # 1. Preferir <span type="raw"> (ADSO lírica moderno)
     for child in elem:
-        if isinstance(child.tag, str) and _local_tag(child) == "span" and child.attrib.get("type") == "raw":
+        if (
+            isinstance(child.tag, str)
+            and _local_tag(child) == "span"
+            and child.attrib.get("type") == "raw"
+        ):
             return collapse_inline("".join(child.itertext()))
 
     # 2. En algunos archivos de ADSO lírica, el verso crudo está en un comentario XML <!--verso-->
@@ -236,7 +250,11 @@ def parse_caldracor_xml(path: Path, priority: int) -> Document | None:
 
     title_el = root.find(".//tei:teiHeader//tei:titleStmt/tei:title", TEI_NS)
     author_el = root.find(".//tei:teiHeader//tei:titleStmt/tei:author", TEI_NS)
-    title = collapse_inline("".join(title_el.itertext())) if title_el is not None else path.stem
+    title = (
+        collapse_inline("".join(title_el.itertext()))
+        if title_el is not None
+        else path.stem
+    )
     author = (
         collapse_inline("".join(author_el.itertext()))
         if author_el is not None
@@ -272,7 +290,9 @@ def parse_caldracor_xml(path: Path, priority: int) -> Document | None:
                         speaker_el = sc
                         break
                 if speaker_el is not None:
-                    sp_name = collapse_inline("".join(speaker_el.itertext())).rstrip(".:")
+                    sp_name = collapse_inline("".join(speaker_el.itertext())).rstrip(
+                        ".:"
+                    )
                     if sp_name:
                         sp_lines.append(f"{sp_name.upper()}:")
 
@@ -393,8 +413,11 @@ def standardize_txt_drama(text: str) -> str:
 # Poesía XML-TEI (ADSO sonetos, ADSO lírica, DISCO 15th-17th)
 # ---------------------------------------------------------------------------
 
+
 def _split_camel(name: str) -> str:
-    return re.sub(r"(?<=[a-záéíóúñ])(?=[A-ZÁÉÍÓÚÑ])", " ", name).replace("_", " ").strip()
+    return (
+        re.sub(r"(?<=[a-záéíóúñ])(?=[A-ZÁÉÍÓÚÑ])", " ", name).replace("_", " ").strip()
+    )
 
 
 def parse_tei_poetry(path: Path, source: str, priority: int) -> Document | None:
@@ -446,7 +469,9 @@ def parse_tei_poetry(path: Path, source: str, priority: int) -> Document | None:
     if lgs:
         # Evitar doble lectura cuando hay <lg> anidados: tomar solo <lg> hoja que contengan <l> directos
         for lg in lgs:
-            direct_ls = [c for c in lg if isinstance(c.tag, str) and _local_tag(c) == "l"]
+            direct_ls = [
+                c for c in lg if isinstance(c.tag, str) and _local_tag(c) == "l"
+            ]
             if not direct_ls:
                 continue
             verses = [_extract_tei_line(l_el) for l_el in direct_ls]
@@ -475,8 +500,9 @@ def parse_tei_poetry(path: Path, source: str, priority: int) -> Document | None:
 
 
 # ---------------------------------------------------------------------------
-# Lectores de repos .txt (estilometria, novela_barroca, gutenberg)
+# Lectores de repos .txt (estilometria, gutenberg)
 # ---------------------------------------------------------------------------
+
 
 def _read_text_auto(path: Path) -> str:
     raw = path.read_bytes()
@@ -491,7 +517,9 @@ def _read_text_auto(path: Path) -> str:
 def _parse_author_title_filename(stem: str, sep: str = "_") -> tuple[str, str]:
     if sep in stem:
         a, t = stem.split(sep, 1)
-        return a.replace("_", " ").strip(), t.replace("_", " ").replace("-", " ").strip()
+        return a.replace("_", " ").strip(), t.replace("_", " ").replace(
+            "-", " "
+        ).strip()
     return "Anónimo", stem.replace("_", " ").strip()
 
 
@@ -536,7 +564,9 @@ def load_estilometria(repo_dir: Path, priority: int) -> list[Document]:
             if sub == "Comedias" and p.stem.lower().startswith("calderon_"):
                 continue
             raw = strip_editorial_apparatus(_read_text_auto(p))
-            text = standardize_txt_drama(raw) if genre == "teatro" else normalize_text(raw)
+            text = (
+                standardize_txt_drama(raw) if genre == "teatro" else normalize_text(raw)
+            )
             if len(text) < 200:
                 continue
             author, title = _parse_author_title_filename(p.stem, "_")
@@ -567,27 +597,6 @@ def load_estilometria(repo_dir: Path, priority: int) -> list[Document]:
                     text=text,
                 )
             )
-    return docs
-
-
-def load_novela_barroca(repo_dir: Path, priority: int) -> list[Document]:
-    docs: list[Document] = []
-    for p in sorted(repo_dir.glob("*.txt")):
-        text = normalize_text(_read_text_auto(p))
-        if len(text) < 200:
-            continue
-        author, title = _parse_author_title_filename(p.stem, "__")
-        docs.append(
-            Document(
-                id=f"novela_barroca:{p.stem}",
-                source="novela_barroca",
-                genre="prosa",
-                author=author.title(),
-                title=title,
-                priority=priority,
-                text=text,
-            )
-        )
     return docs
 
 
@@ -628,28 +637,89 @@ def load_gutenberg(manifest: dict, priority: int = 9) -> list[Document]:
 # ---------------------------------------------------------------------------
 
 
-def _strip_templates(text: str) -> str:
-    """Elimina plantillas `{{...}}`, incluso anidadas (`{{Encabezado|título=[[...]]}}`)."""
-    out: list[str] = []
-    depth = 0
-    i = 0
+# Plantillas de formato cuyo contenido es texto de la obra (se conserva el último
+# argumento posicional). El resto (encabezados, licencias, numeración de versos,
+# referencias...) se elimina entera.
+_CONTENT_TEMPLATES = frozenset(
+    ("c", "bc", "centrar", "center", "t1", "t2", "t3", "t4", "poema")
+    + ("may", "sc", "versalitas", "smallcaps")
+)
+
+
+def _matching_braces(text: str, start: int) -> int:
+    """Índice justo después del `}}` que cierra el `{{` en `start`."""
+    depth, i = 0, start
     while i < len(text):
         if text.startswith("{{", i):
             depth += 1
             i += 2
-        elif depth and text.startswith("}}", i):
+        elif text.startswith("}}", i):
             depth -= 1
             i += 2
+            if depth == 0:
+                return i
         else:
-            if not depth:
-                out.append(text[i])
             i += 1
+    return len(text)
+
+
+def _split_template_args(inner: str) -> list[str]:
+    """Separa por `|` de primer nivel (ignora los de plantillas y enlaces anidados)."""
+    args, depth, buf, i = [], 0, [], 0
+    while i < len(inner):
+        two = inner[i : i + 2]
+        if two in ("{{", "[["):
+            depth += 1
+            buf.append(two)
+            i += 2
+        elif two in ("}}", "]]"):
+            depth -= 1
+            buf.append(two)
+            i += 2
+        elif inner[i] == "|" and depth == 0:
+            args.append("".join(buf))
+            buf = []
+            i += 1
+        else:
+            buf.append(inner[i])
+            i += 1
+    args.append("".join(buf))
+    return args
+
+
+def _expand_template(inner: str) -> str:
+    name, *args = _split_template_args(inner)
+    name = name.strip().lower()
+    positional = [a for a in args if not re.match(r"^\s*[\w -]+\s*=", a)]
+    if name == "pt":  # parlamento de teatro: {{Pt|PERSONAJE:|texto}}
+        parts = (_render_templates(a).strip() for a in positional)
+        return "\n".join(p for p in parts if p)
+    if name in _CONTENT_TEMPLATES and positional:
+        content = _render_templates(positional[-1])
+        return content if re.search(r"\w", content) else ""  # "{{c|*****}}" -> ""
+    return ""
+
+
+def _render_templates(text: str) -> str:
+    """Expande las plantillas de formato y elimina las demás (anidadas incluidas)."""
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        if text.startswith("{{", i):
+            j = _matching_braces(text, i)
+            out.append(_expand_template(text[i + 2 : j - 2]))
+            i = j
+        else:
+            k = text.find("{{", i)
+            k = len(text) if k == -1 else k
+            out.append(text[i:k])
+            i = k
     return "".join(out)
 
 
 def wikitext_to_text(wikitext: str) -> str:
     """Convierte el wikitext de una página de Wikisource a texto plano."""
-    text = _strip_templates(wikitext)
+    text = _render_templates(wikitext)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
     text = re.sub(r"<ref[^>]*/>|<ref[^>]*>.*?</ref>", "", text, flags=re.DOTALL)
     text = re.sub(r"<br\s*/?>", "", text)  # en esta fuente <br> solo cierra líneas
@@ -704,6 +774,213 @@ def load_wikisource(manifest: dict, priority: int = 9) -> list[Document]:
     return docs
 
 
+class _HTMLText(HTMLParser):
+    """Texto de un HTML renderizado de Wikisource, sin cabeceras, notas ni números de página."""
+
+    _SKIP_CLASSES = frozenset(
+        ("noprint", "ws-noexport", "reference", "references", "mw-references-wrap")
+        + ("pagenum", "mw-editsection", "ws-pagenum")
+    )
+    _SKIP_IDS = frozenset(("headertemplate", "ws-data", "conv-idiomas"))
+    _BLOCK = frozenset(
+        ("p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "dd", "dt", "tr")
+    )
+    _VOID = frozenset(
+        ("br", "img", "hr", "meta", "link", "input", "wbr", "col", "source")
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._VOID:
+            if tag == "br" and not self._skip_depth:
+                self.parts.append("\n")
+            return
+        if self._skip_depth:
+            self._skip_depth += 1
+            return
+        a = dict(attrs)
+        classes = set((a.get("class") or "").split())
+        style = (a.get("style") or "").replace(" ", "")
+        if (
+            tag in ("style", "script", "sup")
+            or classes & self._SKIP_CLASSES
+            or a.get("id") in self._SKIP_IDS
+            or "display:none" in style
+        ):
+            self._skip_depth = 1
+        elif tag in self._BLOCK:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._VOID:
+            return
+        if self._skip_depth:
+            self._skip_depth -= 1
+        elif tag in self._BLOCK:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self._skip_depth:
+            # En HTML los saltos de línea literales son espacio: los versos los marca <br>
+            self.parts.append(re.sub(r"\s+", " ", data))
+
+
+def html_to_text(page_html: str) -> str:
+    parser = _HTMLText()
+    parser.feed(page_html)
+    text = html.unescape("".join(parser.parts))
+    text = re.sub(r"[ \t]*\n[ \t]*", "\n", text)  # sin espacios alrededor de saltos
+    return normalize_text(text)
+
+
+_AUTHOR_FIELD_RE = re.compile(
+    r"\|\s*(?:autor|traductor)\s*=\s*([^\n|}]+)", re.IGNORECASE
+)
+_EDITIONS_RE = re.compile(r"\{\{\s*(?:Ediciones|desambiguaci)", re.IGNORECASE)
+
+
+def _page_author(page: dict) -> str | None:
+    """Autor (y traductor) declarados por la página: encabezado del wikitext o HTML.
+
+    Se incluye el traductor porque una traducción en verso castellano de un poeta del
+    Siglo de Oro (p. ej. Fray Luis traduciendo a Virgilio) es texto suyo.
+    """
+    found = _AUTHOR_FIELD_RE.findall(page["wikitext"])
+    found += re.findall(
+        r'class="ws-(?:author|translator)">([^<]+)<', page.get("html", "")
+    )
+    return " / ".join(found) if found else None
+
+
+def load_wikisource_poets(manifest: dict) -> tuple[list[Document], list[str]]:
+    """Un documento por poema. Devuelve también las páginas descartadas por autoría."""
+    docs: list[Document] = []
+    rejected: list[str] = []
+    for entry in manifest.get("wikisource_poet", []):
+        p = RAW_DIR / "wikisource" / f"{entry['id']}.json"
+        if not p.exists():
+            continue
+        pages = json.loads(p.read_text(encoding="utf-8"))["pages"]
+        key = entry["author_key"].lower()
+        for page in pages:
+            if ":" in page["title"]:  # Portal:, Autor:, etc.: no son obras
+                continue
+            wikitext = page["wikitext"]
+            # Índices de obras y páginas de ediciones: su contenido ya vino como partes
+            if "índice auxiliar" in wikitext.lower() or _EDITIONS_RE.search(wikitext):
+                continue
+            author = _page_author(page)
+            if author is not None and key not in author.lower():
+                rejected.append(
+                    f"{entry['id']}: {page['title']} (autor: {author.strip()})"
+                )
+                continue
+            text = (
+                html_to_text(page["html"])
+                if "html" in page
+                else wikitext_to_text(wikitext)
+            )
+            if len(text) < 80:
+                continue
+            docs.append(
+                Document(
+                    id=f"wikisource:{entry['id']}/{page['title']}",
+                    source="wikisource",
+                    genre=entry.get("genre", "poesia"),
+                    author=entry["author"],
+                    title=page["title"],
+                    priority=int(entry.get("priority", 10)),
+                    text=text,
+                )
+            )
+    return docs, rejected
+
+
+# ---------------------------------------------------------------------------
+# Internet Archive (OCR de libros de dominio público)
+# ---------------------------------------------------------------------------
+
+_PAGE_HEADER_RE = re.compile(r"^(?:[IVXLC]+|\d+)$", re.IGNORECASE)
+
+
+def ocr_to_text(
+    raw: str,
+    start: str,
+    end: str,
+    speakers: dict[str, str],
+    page_headers: list[str],
+) -> str:
+    """Extrae y limpia un texto dialogado del OCR de un libro escaneado.
+
+    - Recorta entre los marcadores `start` y `end` (comparando con espacios colapsados).
+    - Descarta cabeceras de página: números arábigos/romanos y las regex `page_headers`.
+    - Normaliza los nombres de los interlocutores (regex -> nombre canónico) y une cada
+      parlamento en un párrafo, deshaciendo los cortes de palabra con guion.
+    """
+    flat = re.sub(r"[ \t]+", " ", raw)
+    i = flat.index(start) + len(start)
+    j = flat.index(end, i)
+    headers = [re.compile(h, re.IGNORECASE) for h in page_headers]
+    speaker_res = {name: re.compile(rx) for name, rx in speakers.items()}
+
+    turns: list[str] = []
+    current: list[str] = []
+    for line in (ln.strip() for ln in flat[i:j].split("\n")):
+        if (
+            not line
+            or _PAGE_HEADER_RE.match(line)
+            or any(h.match(line) for h in headers)
+        ):
+            continue
+        speaker = next((n for n, rx in speaker_res.items() if rx.match(line)), None)
+        if speaker:
+            if current:
+                turns.append(" ".join(current))
+            current = [speaker]
+        elif current and current[-1].endswith("-") and line[:1].islower():
+            current[-1] = current[-1][:-1] + line
+        elif current:
+            current.append(line)
+    if current:
+        turns.append(" ".join(current))
+
+    text = "\n\n".join(turns)
+    text = re.sub(r" ([,;:.?!)»])", r"\1", text)  # "palabra ," -> "palabra,"
+    text = re.sub(r"([¡¿(«]) ", r"\1", text)
+    return normalize_text(text)
+
+
+def load_archive(manifest: dict) -> list[Document]:
+    docs: list[Document] = []
+    for entry in manifest.get("archive", []):
+        p = RAW_DIR / "archive" / f"{entry['identifier']}_djvu.txt"
+        if not p.exists():
+            continue
+        text = ocr_to_text(
+            p.read_text(encoding="utf-8"),
+            entry["start_marker"],
+            entry["end_marker"],
+            entry["speakers"],
+            entry.get("page_headers", []),
+        )
+        docs.append(
+            Document(
+                id=f"archive:{entry['id']}",
+                source="archive",
+                genre=entry.get("genre", "prosa"),
+                author=entry["author"],
+                title=entry["title"],
+                priority=int(entry.get("priority", 8)),
+                text=text,
+            )
+        )
+    return docs
+
+
 # ---------------------------------------------------------------------------
 # Deduplicación transparente (exacta + near-duplicate por shingles)
 # ---------------------------------------------------------------------------
@@ -719,14 +996,25 @@ def _exact_hash(words: list[str]) -> str:
     return hashlib.sha256(" ".join(words).encode("utf-8")).hexdigest()
 
 
-def _sample_shingles(words: list[str], k: int = 7, max_samples: int = 200) -> set[int]:
-    n = len(words) - k + 1
-    if n <= 0:
-        return set()
-    step = max(1, n // max_samples)
+_SHINGLE_MOD = 16  # se conserva ~1 de cada 16 shingles
+
+
+def _sample_shingles(words: list[str], k: int = 7) -> set[int]:
+    """Muestra de shingles de `k` palabras elegida por CONTENIDO, no por posición.
+
+    Se conservan los shingles cuyo hash es múltiplo de `_SHINGLE_MOD`. Dos copias del
+    mismo texto eligen así los mismos shingles aunque estén desplazadas (un título o un
+    prólogo extra al principio), cosa que el muestreo por posición no garantizaba.
+    El hash es estable entre ejecuciones (blake2b), a diferencia de `hash()`.
+    """
     shingles: set[int] = set()
-    for i in range(0, n, step):
-        shingles.add(hash(" ".join(words[i : i + k])))
+    for i in range(len(words) - k + 1):
+        digest = hashlib.blake2b(
+            " ".join(words[i : i + k]).encode("utf-8"), digest_size=8
+        ).digest()
+        h = int.from_bytes(digest, "little")
+        if h % _SHINGLE_MOD == 0:
+            shingles.add(h)
     return shingles
 
 
@@ -773,11 +1061,11 @@ def deduplicate(docs: list[Document]) -> tuple[list[Document], list[dict]]:
             for ki, overlap in cand_counts.items():
                 if overlap < 10:
                     continue
-                other = kept_shingles[ki]
-                # Coeficiente de contención (overlap / min) + Jaccard
-                containment = overlap / max(1, min(len(shingles), len(other)))
-                jaccard = overlap / max(1, len(shingles | other))
-                if (jaccard >= 0.35 or containment >= 0.55) and containment > best_sim:
+                # Contención del documento ENTRANTE en uno ya conservado: se descarta solo
+                # si su texto ya está mayormente cubierto. Una obra más grande que contiene
+                # a otra ya conservada (p. ej. un libro con varias novelas) no se pierde.
+                containment = overlap / len(shingles)
+                if containment >= 0.5 and containment > best_sim:
                     best_sim = containment
                     matched_idx = ki
 
@@ -808,7 +1096,10 @@ def deduplicate(docs: list[Document]) -> tuple[list[Document], list[dict]]:
 # Exportar muestra chica versionada para lab/01_tokenizer y tests
 # ---------------------------------------------------------------------------
 
-def export_sample(docs: list[Document], dest: Path, target_bytes: int = 120_000) -> None:
+
+def export_sample(
+    docs: list[Document], dest: Path, target_bytes: int = 120_000
+) -> None:
     """Construye una muestra representativa (~120 KB) mezclando prosa, teatro y poesía."""
     by_id = {d.id: d for d in docs}
     parts: list[str] = []
@@ -832,11 +1123,16 @@ def export_sample(docs: list[Document], dest: Path, target_bytes: int = 120_000)
     poems: list[str] = []
     poems_bytes = 0
     for d in docs:
-        if d.genre == "poesia" and d.source in ("adso_sonetos", "adso_lirica"):
-            if poems_bytes + len(d.text.encode("utf-8")) > 30_000:
+        if d.genre == "poesia" and d.source == "wikisource":
+            size = len(d.text.encode("utf-8"))
+            if (
+                size > 3_000
+            ):  # solo poemas breves (sonetos, canciones), no églogas ni cantos
+                continue
+            if poems_bytes + size > 30_000:
                 break
             poems.append(d.text)
-            poems_bytes += len(d.text.encode("utf-8"))
+            poems_bytes += size
     if poems:
         parts.append("\n\n".join(poems))
 
@@ -849,6 +1145,7 @@ def export_sample(docs: list[Document], dest: Path, target_bytes: int = 120_000)
 # Orquestador principal
 # ---------------------------------------------------------------------------
 
+
 def main() -> None:
     manifest = tomllib.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     all_docs: list[Document] = []
@@ -859,7 +1156,9 @@ def main() -> None:
     cal_dir = RAW_DIR / "github" / "caldracor" / "tei"
     if cal_dir.exists():
         cal_docs = [
-            d for p in sorted(cal_dir.glob("*.xml")) if (d := parse_caldracor_xml(p, 10)) is not None
+            d
+            for p in sorted(cal_dir.glob("*.xml"))
+            if (d := parse_caldracor_xml(p, 10)) is not None
         ]
         print(f"  caldracor:       {len(cal_docs):5d} obras")
         all_docs.extend(cal_docs)
@@ -870,35 +1169,6 @@ def main() -> None:
         est_docs = load_estilometria(est_dir, 5)
         print(f"  estilometria:    {len(est_docs):5d} obras")
         all_docs.extend(est_docs)
-
-    # 3. novela_barroca
-    nb_dir = RAW_DIR / "github" / "novela_barroca"
-    if nb_dir.exists():
-        nb_docs = load_novela_barroca(nb_dir, 8)
-        print(f"  novela_barroca:  {len(nb_docs):5d} obras")
-        all_docs.extend(nb_docs)
-
-    # 4. adso_sonetos
-    as_dir = RAW_DIR / "github" / "adso_sonetos"
-    if as_dir.exists():
-        as_docs = [
-            d
-            for p in sorted(as_dir.rglob("*.xml"))
-            if (d := parse_tei_poetry(p, "adso_sonetos", 10)) is not None
-        ]
-        print(f"  adso_sonetos:    {len(as_docs):5d} poemas")
-        all_docs.extend(as_docs)
-
-    # 5. adso_lirica
-    al_dir = RAW_DIR / "github" / "adso_lirica"
-    if al_dir.exists():
-        al_docs = [
-            d
-            for p in sorted(al_dir.rglob("*.xml"))
-            if (d := parse_tei_poetry(p, "adso_lirica", 10)) is not None
-        ]
-        print(f"  adso_lirica:     {len(al_docs):5d} poemas")
-        all_docs.extend(al_docs)
 
     # 6. disco (solo 15th-17th/per-sonnet)
     disco_dir = RAW_DIR / "github" / "disco" / "tei" / "15th-17th" / "per-sonnet"
@@ -916,10 +1186,20 @@ def main() -> None:
     print(f"  gutenberg:       {len(gb_docs):5d} libros")
     all_docs.extend(gb_docs)
 
-    # 8. wikisource
+    # 8. wikisource (obras en prosa + poesía por autor)
     ws_docs = load_wikisource(manifest)
     print(f"  wikisource:      {len(ws_docs):5d} obras")
     all_docs.extend(ws_docs)
+    poet_docs, rejected = load_wikisource_poets(manifest)
+    print(
+        f"  wikisource poes: {len(poet_docs):5d} poemas ({len(rejected)} páginas ajenas descartadas)"
+    )
+    all_docs.extend(poet_docs)
+
+    # 9. archive.org (OCR)
+    ia_docs = load_archive(manifest)
+    print(f"  archive.org:     {len(ia_docs):5d} obras")
+    all_docs.extend(ia_docs)
 
     print(f"\nTotal bruto extraído: {len(all_docs)} documentos. Deduplicando...")
     kept, dedup_log = deduplicate(all_docs)
@@ -933,7 +1213,9 @@ def main() -> None:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
     dedup_path = PROCESSED_DIR / "dedup_log.json"
-    dedup_path.write_text(json.dumps(dedup_log, ensure_ascii=False, indent=2), encoding="utf-8")
+    dedup_path.write_text(
+        json.dumps(dedup_log, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
     sample_path = SAMPLES_DIR / "siglo_de_oro_sample.txt"
     export_sample(kept, sample_path)

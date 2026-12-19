@@ -72,17 +72,22 @@ sobre las bases de datos. Cada fuente declara su licencia en los campos `license
 
 | Fuente | % corpus | Licencia | Implica |
 |---|---|---|---|
-| [CalDraCor](https://github.com/dracor-org/caldracor) | 16% | CC0 1.0 | Nada (citar por cortesía) |
-| [estilometria](https://github.com/Jero2760/estilometria) | 42% | CC BY 3.0 | Atribución |
-| [DISCO](https://github.com/pruizf/disco) | 0,4% | CC BY | Atribución |
-| [Project Gutenberg](https://www.gutenberg.org) | 26% | Dominio público en EE. UU. | Quitar la marca y la licencia de Gutenberg (`clean.py` lo hace) |
-| [Wikisource](https://es.wikisource.org/wiki/La_Celestina_(1913)) | 0,4% | Texto de dominio público; transcripción CC BY-SA 4.0 | Atribución (por precaución) |
-| [ADSO: sonetos](https://github.com/bncolorado/CorpusSonetosSigloDeOro) y [lírica](https://github.com/bncolorado/CorpusGeneralPoesiaLiricaCastellanaDelSigloDeOro) | 4,4% | Anotación CC BY-NC 4.0; los textos, según el [marco legal de Cervantes Virtual](https://www.cervantesvirtual.com/marco-legal/) | **Solo uso no comercial** |
-| [NovelaBarroca](https://github.com/7PartidasDigital/NovelaBarroca) | 10% | **Sin licencia declarada** | **No redistribuir sin permiso** |
+| [estilometria](https://github.com/Jero2760/estilometria) | 49% | CC BY 3.0 | Atribución (ver nota abajo) |
+| [Project Gutenberg](https://www.gutenberg.org) | 29% | Dominio público en EE. UU. | Quitar la marca y la licencia de Gutenberg (`clean.py` lo hace) |
+| [CalDraCor](https://github.com/dracor-org/caldracor) | 18% | CC0 1.0 | Nada (citar por cortesía) |
+| [Wikisource](https://es.wikisource.org) | 3% | Textos de dominio público; transcripción CC BY-SA 4.0 | Atribución (por precaución) |
+| [DISCO](https://github.com/pruizf/disco) | 0,6% | CC BY | Atribución |
+| [Internet Archive](https://archive.org/details/AMont13230) | 0,04% | Public Domain Mark 1.0 | Nada |
 
-Para un uso de investigación no comercial, todas las fuentes son utilizables. Para
-**publicar** el corpus o un modelo, hay que citar las fuentes CC BY y decidir qué hacer
-con ADSO (solo no comercial) y con NovelaBarroca (pedir permiso o excluirla).
+Todas las fuentes permiten redistribuir el corpus y usarlo con fines comerciales,
+citando las que son CC BY y CC BY-SA.
+
+**Nota sobre estilometria:** varias de sus novelas cortas coinciden con las de
+NovelaBarroca, un repositorio sin licencia declarada, y estilometria no indica de dónde
+las tomó. Se las usa con la licencia CC BY que declara estilometria. Además, algunos de
+sus archivos tienen el título o el autor equivocados: `Tirso_desdetoledoamadrid` y
+`averiguelovargas` contienen *Todo es dar en una cosa*, y `Moreto_confusion` empieza con
+el *Valdovinos* de Cáncer. El deduplicador los descarta porque ya están en otras fuentes.
 
 ### Citas
 
@@ -97,21 +102,36 @@ con ADSO (solo no comercial) y con NovelaBarroca (pedir permiso o excluirla).
 - **DISCO** — Ruiz Fabo, Pablo; Bermúdez Sabel, Helena; Martínez Cantón, Clara; Calvo
   Tello, José (2017). *Diachronic Spanish Sonnet Corpus (DISCO)*. Madrid: UNED.
   <https://github.com/pruizf/disco>. CC BY.
-- **ADSO** — Navarro-Colorado, Borja; Ribes Lafoz, María; Sánchez, Noelia (2016).
-  "Metrical annotation of a large corpus of Spanish sonnets: representation, scansion and
-  evaluation". *LREC 2016*, Portorož. Proyecto ADSO, Universidad de Alicante. Textos de la
-  [Biblioteca Virtual Miguel de Cervantes](https://www.cervantesvirtual.com/).
-- **NovelaBarroca** — 7PartidasDigital (Universidad de Valladolid).
-  <https://github.com/7PartidasDigital/NovelaBarroca>. Textos de Alejandro García-Reydi
-  (USAL), Cervantes Virtual y Javier Blasco Pascual (UVa).
 - **Project Gutenberg** — 51 obras; la lista completa con números de libro está en
   `data/sources.toml`. *Las paredes oyen* (#77445) es una edición de 1924, de dominio
   público en EE. UU. desde 2020.
-- **Wikisource** — Rojas, Fernando de. *La Celestina*. Edición y notas de Julio Cejador
-  y Frauca. Madrid: La Lectura, 1913. Transcripción de
-  [Wikisource](https://es.wikisource.org/wiki/La_Celestina_(1913)), CC BY-SA 4.0. Se
-  usa solo el texto de Rojas: el índice de refranes del editor se descarta.
+- **Wikisource** — Transcripciones de [Wikisource en español](https://es.wikisource.org),
+  CC BY-SA 4.0:
+  - Rojas, Fernando de. *La Celestina*. Edición y notas de Julio Cejador y Frauca.
+    Madrid: La Lectura, 1913. Se usa solo el texto de Rojas: el índice de refranes del
+    editor se descarta.
+  - Poesía de 27 autores de los siglos XVI y XVII, entre ellos Garcilaso, Boscán, Fray Luis
+    de León, San Juan de la Cruz, Herrera, Ercilla (*La Araucana*), Góngora, Lope,
+    Quevedo, los Argensola, Calderón y Sor Juana. Son unos 1.400 poemas, uno por
+    documento; la lista de autores está en `data/sources.toml`. Se descartan las páginas
+    que la ficha de un autor enlaza pero que son de otro autor. Las traducciones en verso
+    de los propios poetas sí entran, como el Virgilio de Fray Luis.
+- **Internet Archive** — *Diálogo entre Cilenia y Selanio sobre la vida del campo*
+  (anónimo, s. XVI). En Castro, Adolfo de (ed.), *Varias obras inéditas de Cervantes*.
+  Madrid, 1874. Ejemplar de la Biblioteca de la Universidad de Sevilla, digitalizado
+  en <https://archive.org/details/AMont13230> (Public Domain Mark 1.0). El texto sale del
+  OCR del libro, limpiado por `clean.ocr_to_text`, y conserva la ortografía de 1874.
 
-**Fuente excluida:** Gutenberg #1619 (*La Celestina*, edición de R. S. Rudder, 1998). La
-introducción y el glosario del editor tienen copyright, y la transcripción está en ASCII,
-sin ñ. La reemplaza la edición de Cejador de Wikisource.
+**Fuentes excluidas:**
+
+- Gutenberg #1619 (*La Celestina*, edición de R. S. Rudder, 1998). La introducción y el
+  glosario del editor tienen copyright, y la transcripción está en ASCII, sin ñ. La
+  reemplaza la edición de Cejador de Wikisource.
+- [NovelaBarroca](https://github.com/7PartidasDigital/NovelaBarroca), por no tener
+  licencia declarada. De sus 55 obras, 54 ya estaban en estilometria o en Gutenberg. La
+  única que faltaba, *Cilenia y Selanio*, se tomó de Internet Archive.
+- ADSO ([sonetos](https://github.com/bncolorado/CorpusSonetosSigloDeOro) y
+  [lírica](https://github.com/bncolorado/CorpusGeneralPoesiaLiricaCastellanaDelSigloDeOro)).
+  Sus textos vienen de Cervantes Virtual, cuyo
+  [marco legal](https://www.cervantesvirtual.com/marco-legal/) solo permite el uso
+  personal no comercial. La poesía de Wikisource la reemplaza.
