@@ -106,8 +106,13 @@ mod py_bindings {
                 .map_err(to_py_err)
         }
 
-        fn register_special_tokens(&mut self, special_tokens: HashMap<String, u32>) {
-            self.inner.register_special_tokens(special_tokens);
+        fn register_special_tokens(
+            &mut self,
+            special_tokens: HashMap<String, u32>,
+        ) -> PyResult<()> {
+            self.inner
+                .register_special_tokens(special_tokens)
+                .map_err(to_py_err)
         }
 
         fn encode_ordinary(&self, py: Python<'_>, text: &str) -> Vec<u32> {

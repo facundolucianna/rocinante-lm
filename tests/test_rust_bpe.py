@@ -141,3 +141,74 @@ def test_rust_error_cases() -> None:
 
     with pytest.raises(ValueError, match="regex"):
         RustTokenizer(pattern="[unclosed")
+
+
+@pytest.mark.parametrize(("n_chars", "vocab_size"), [(20_000, 600), (None, 1000)])
+def test_train_python_and_rust_learn_identical_merges(
+    n_chars: int | None, vocab_size: int
+) -> None:
+    """Ambos motores deben desempatar igual (par lexicográficamente menor)."""
+    corpus = SAMPLE_PATH.read_text(encoding="utf-8")[:n_chars]
+    py_tok = LabTokenizer()
+    py_tok.train(corpus, vocab_size=vocab_size)
+    rs_tok = RustTokenizer()
+    rs_tok.train(corpus, vocab_size=vocab_size)
+
+    assert list(py_tok.merges.items()) == list(rs_tok.merges.items())
+    assert py_tok.vocab == rs_tok.vocab
+    assert py_tok.compression_ratio == pytest.approx(rs_tok.compression_ratio)
+
+
+@pytest.mark.parametrize("impl", [LabTokenizer, RustTokenizer], ids=["python", "rust"])
+def test_special_tokens_longest_match_wins(impl) -> None:
+    tok = impl()
+    tok.register_special_tokens({"<|end|>": 300, "<|end|>x": 301})
+    allowed = {"<|end|>", "<|end|>x"}
+
+    assert tok.encode("<|end|>x", allowed_special=allowed) == [301]
+    assert tok.encode("<|end|>y", allowed_special=allowed) == [300, ord("y")]
+
+
+@pytest.mark.parametrize("impl", [LabTokenizer, RustTokenizer], ids=["python", "rust"])
+def test_special_token_id_validation(impl) -> None:
+    tok = impl()
+    tok.train("En un lugar de la Mancha " * 50, vocab_size=270)
+
+    with pytest.raises(ValueError, match="vocabulario BPE"):
+        tok.register_special_tokens({"<|endoftext|>": 260})
+    with pytest.raises(ValueError, match="comparten el ID"):
+        tok.register_special_tokens({"<|a|>": 300, "<|b|>": 300})
+    with pytest.raises(ValueError, match="vacío"):
+        tok.register_special_tokens({"": 300})
+    assert tok.special_tokens == {}  # un fallo no deja estado a medias
+
+    tok.register_special_tokens({"<|endoftext|>": 270})
+    with pytest.raises(ValueError, match="vocabulario BPE"):
+        tok.train("hola", vocab_size=300)
+
+
+@pytest.mark.parametrize("impl", [LabTokenizer, RustTokenizer], ids=["python", "rust"])
+def test_vocab_size_covers_gap_when_training_stops_early(impl) -> None:
+    tok = impl()
+    tok.train("ab", vocab_size=300)  # solo 1 merge posible
+    assert len(tok.vocab) == 257
+    tok.register_special_tokens({"<|endoftext|>": 299})
+    assert tok.vocab_size == 300
+
+
+def test_load_rejects_colliding_special_token(tmp_path: Path) -> None:
+    path = tmp_path / "bad.json"
+    path.write_text(
+        json.dumps(
+            {
+                "pattern": RUST_DEFAULT_PATTERN,
+                "special_tokens": {"<|endoftext|>": 256},
+                "merges": [[97, 98, 256]],
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="vocabulario BPE"):
+        RustTokenizer.load(path)
+    with pytest.raises(ValueError, match="vocabulario BPE"):
+        LabTokenizer.load(path)

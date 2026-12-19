@@ -17,8 +17,7 @@ use serde::{Deserialize, Serialize};
 
 /// Patrón de pre-tokenización por defecto (adaptado al español, sin lookahead).
 /// Coincide carácter por carácter con `lab/01_tokenizer/tokenizer.py`.
-pub const DEFAULT_PATTERN: &str =
-    r" ?\p{L}+| ?\p{N}{1,3}| ?[^\s\p{L}\p{N}]+|\s*[\r\n]+|\s+";
+pub const DEFAULT_PATTERN: &str = r" ?\p{L}+| ?\p{N}{1,3}| ?[^\s\p{L}\p{N}]+|\s*[\r\n]+|\s+";
 
 #[derive(Debug)]
 pub enum BpeError {
@@ -26,6 +25,7 @@ pub enum BpeError {
     InvalidRegex(regex::Error),
     InvalidTokenId(u32),
     InvalidMerge(String),
+    InvalidSpecialToken(String),
     Io(std::io::Error),
     Json(serde_json::Error),
 }
@@ -39,6 +39,7 @@ impl fmt::Display for BpeError {
             BpeError::InvalidRegex(e) => write!(f, "patrón regex inválido: {e}"),
             BpeError::InvalidTokenId(id) => write!(f, "invalid token id: {id}"),
             BpeError::InvalidMerge(msg) => write!(f, "merge inválido: {msg}"),
+            BpeError::InvalidSpecialToken(msg) => write!(f, "token especial inválido: {msg}"),
             BpeError::Io(e) => write!(f, "error de I/O: {e}"),
             BpeError::Json(e) => write!(f, "error de JSON: {e}"),
         }
@@ -167,26 +168,74 @@ impl BpeTokenizer {
         })
     }
 
+    /// Tamaño necesario de la tabla de embeddings: `max_id + 1` entre vocab BPE y especiales.
+    ///
+    /// Si el entrenamiento cortó antes de tiempo (corpus sin más pares), puede haber un hueco
+    /// entre el último merge y los especiales; contarlos con `len()` subestimaría el tamaño.
     pub fn vocab_size(&self) -> usize {
-        self.vocab.len() + self.special_tokens.len()
+        let max_special = self
+            .special_tokens
+            .values()
+            .map(|&id| id as usize + 1)
+            .max()
+            .unwrap_or(0);
+        self.vocab.len().max(max_special)
     }
 
-    pub fn register_special_tokens(&mut self, special_tokens: HashMap<String, u32>) {
-        self.inverse_special_tokens = special_tokens
-            .iter()
-            .map(|(tok, &idx)| (idx, tok.clone()))
-            .collect();
+    /// Registra tokens especiales. Sus IDs deben ser únicos y no pisar el vocabulario BPE.
+    pub fn register_special_tokens(
+        &mut self,
+        special_tokens: HashMap<String, u32>,
+    ) -> Result<(), BpeError> {
+        let mut inverse: HashMap<u32, String> = HashMap::with_capacity(special_tokens.len());
+        for (tok, &idx) in &special_tokens {
+            if tok.is_empty() {
+                return Err(BpeError::InvalidSpecialToken(
+                    "el texto del token no puede ser vacío".to_string(),
+                ));
+            }
+            if (idx as usize) < self.vocab.len() {
+                return Err(BpeError::InvalidSpecialToken(format!(
+                    "{tok:?} usa el ID {idx}, que ya pertenece al vocabulario BPE (0..{})",
+                    self.vocab.len()
+                )));
+            }
+            if let Some(prev) = inverse.insert(idx, tok.clone()) {
+                return Err(BpeError::InvalidSpecialToken(format!(
+                    "{prev:?} y {tok:?} comparten el ID {idx}"
+                )));
+            }
+        }
+        self.inverse_special_tokens = inverse;
         self.special_tokens = special_tokens;
+        Ok(())
+    }
+
+    /// Valida `vocab_size` antes de entrenar, incluyendo choques con especiales ya registrados.
+    fn check_train_vocab_size(&self, vocab_size: usize) -> Result<(), BpeError> {
+        if vocab_size < 256 {
+            return Err(BpeError::InvalidVocabSize(vocab_size));
+        }
+        if let Some((tok, &idx)) = self
+            .special_tokens
+            .iter()
+            .find(|(_, &idx)| (idx as usize) < vocab_size)
+        {
+            return Err(BpeError::InvalidSpecialToken(format!(
+                "{tok:?} (ID {idx}) quedaría dentro del vocabulario BPE de tamaño {vocab_size}"
+            )));
+        }
+        Ok(())
     }
 
     /// Entrena BPE sobre un único texto.
     pub fn train(&mut self, text: &str, vocab_size: usize) -> Result<(), BpeError> {
-        if vocab_size < 256 {
-            return Err(BpeError::InvalidVocabSize(vocab_size));
-        }
+        self.check_train_vocab_size(vocab_size)?;
         let mut word_counts: FxHashMap<Vec<u8>, i64> = FxHashMap::default();
         for m in self.compiled_pattern.find_iter(text) {
-            *word_counts.entry(m.as_str().as_bytes().to_vec()).or_insert(0) += 1;
+            *word_counts
+                .entry(m.as_str().as_bytes().to_vec())
+                .or_insert(0) += 1;
         }
         self.train_from_word_counts(word_counts, vocab_size)
     }
@@ -197,9 +246,7 @@ impl BpeTokenizer {
         texts: &[S],
         vocab_size: usize,
     ) -> Result<(), BpeError> {
-        if vocab_size < 256 {
-            return Err(BpeError::InvalidVocabSize(vocab_size));
-        }
+        self.check_train_vocab_size(vocab_size)?;
         let pat = &self.compiled_pattern;
         let word_counts: FxHashMap<Vec<u8>, i64> = texts
             .par_iter()
@@ -228,9 +275,7 @@ impl BpeTokenizer {
         vocab_size: usize,
         text_field: &str,
     ) -> Result<(), BpeError> {
-        if vocab_size < 256 {
-            return Err(BpeError::InvalidVocabSize(vocab_size));
-        }
+        self.check_train_vocab_size(vocab_size)?;
 
         let file = File::open(path)?;
         let reader = BufReader::new(file);
@@ -368,7 +413,8 @@ impl BpeTokenizer {
             merges.insert((a, b), new_id);
             merges_ordered.push((a, b, new_id));
 
-            let mut new_bytes = Vec::with_capacity(vocab[a as usize].len() + vocab[b as usize].len());
+            let mut new_bytes =
+                Vec::with_capacity(vocab[a as usize].len() + vocab[b as usize].len());
             new_bytes.extend_from_slice(&vocab[a as usize]);
             new_bytes.extend_from_slice(&vocab[b as usize]);
             vocab.push(new_bytes);
@@ -631,7 +677,6 @@ impl BpeTokenizer {
         let data: SerializedTokenizer = serde_json::from_reader(reader)?;
 
         let mut tok = Self::new(Some(&data.pattern))?;
-        tok.register_special_tokens(data.special_tokens.into_iter().collect());
 
         let mut merges: FxHashMap<(u32, u32), u32> = FxHashMap::default();
         let mut merges_ordered: Vec<(u32, u32, u32)> = Vec::with_capacity(data.merges.len());
@@ -651,7 +696,8 @@ impl BpeTokenizer {
                     vocab.len()
                 )));
             }
-            let mut merged = Vec::with_capacity(vocab[p0 as usize].len() + vocab[p1 as usize].len());
+            let mut merged =
+                Vec::with_capacity(vocab[p0 as usize].len() + vocab[p1 as usize].len());
             merged.extend_from_slice(&vocab[p0 as usize]);
             merged.extend_from_slice(&vocab[p1 as usize]);
             vocab.push(merged);
@@ -662,6 +708,7 @@ impl BpeTokenizer {
         tok.merges = merges;
         tok.merges_ordered = merges_ordered;
         tok.vocab = vocab;
+        tok.register_special_tokens(data.special_tokens.into_iter().collect())?;
         Ok(tok)
     }
 }
@@ -714,7 +761,8 @@ mod tests {
         tok.register_special_tokens(HashMap::from([
             ("<|endoftext|>".to_string(), 270),
             ("<|bos|>".to_string(), 271),
-        ]));
+        ]))
+        .unwrap();
 
         let allowed = HashSet::from(["<|endoftext|>".to_string(), "<|bos|>".to_string()]);
         let s = "<|bos|>Mancha,<|endoftext|>hidalgo?<|endoftext|>";
@@ -757,6 +805,44 @@ mod tests {
             tok.decode(&[9999]),
             Err(BpeError::InvalidTokenId(9999))
         ));
+    }
+
+    #[test]
+    fn test_special_tokens_validation() {
+        let mut tok = BpeTokenizer::new(None).unwrap();
+        tok.train(&"En un lugar de la Mancha ".repeat(50), 270)
+            .unwrap();
+        assert_eq!(tok.vocab.len(), 270);
+
+        // ID que pisa un merge
+        let err = tok.register_special_tokens(HashMap::from([("<|eot|>".to_string(), 260)]));
+        assert!(matches!(err, Err(BpeError::InvalidSpecialToken(_))));
+        // IDs duplicados
+        let err = tok.register_special_tokens(HashMap::from([
+            ("<|a|>".to_string(), 300),
+            ("<|b|>".to_string(), 300),
+        ]));
+        assert!(matches!(err, Err(BpeError::InvalidSpecialToken(_))));
+        // Un fallo no deja estado a medias
+        assert!(tok.special_tokens.is_empty());
+
+        tok.register_special_tokens(HashMap::from([("<|eot|>".to_string(), 270)]))
+            .unwrap();
+        // Reentrenar con un vocab que se comería al especial debe fallar
+        assert!(matches!(
+            tok.train("hola", 300),
+            Err(BpeError::InvalidSpecialToken(_))
+        ));
+    }
+
+    #[test]
+    fn test_vocab_size_counts_gap_before_special() {
+        let mut tok = BpeTokenizer::new(None).unwrap();
+        tok.train("ab", 300).unwrap(); // solo 1 merge posible
+        assert_eq!(tok.vocab.len(), 257);
+        tok.register_special_tokens(HashMap::from([("<|eot|>".to_string(), 299)]))
+            .unwrap();
+        assert_eq!(tok.vocab_size(), 300);
     }
 
     #[test]

@@ -24,6 +24,12 @@ class Tokenizer:
 
         self.compression_ratio = 0.0
 
+    @property
+    def vocab_size(self) -> int:
+        """Tamaño de la tabla de embeddings: `max_id + 1` entre vocab BPE y especiales."""
+        max_special = max((idx + 1 for idx in self.special_tokens.values()), default=0)
+        return max(len(self.vocab), max_special)
+
     def _get_stats(
         self,
         ids: list[int],
@@ -79,6 +85,12 @@ class Tokenizer:
     def train(self, text: str, vocab_size: int) -> None:
 
         assert vocab_size >= 256, "vocab_size debe ser >= 256"
+        for tok, idx in self.special_tokens.items():
+            if idx < vocab_size:
+                raise ValueError(
+                    f"token especial inválido: {tok!r} (ID {idx}) quedaría dentro "
+                    f"del vocabulario BPE de tamaño {vocab_size}"
+                )
         chunks = collections.Counter(self._compiled_pattern.findall(text))
         chunks_ids = [(list(c.encode("utf-8")), freq) for c, freq in chunks.items()]
 
@@ -97,7 +109,9 @@ class Tokenizer:
             if not stats:
                 break
 
-            pair_selected = max(stats, key=lambda p: stats[p])
+            # Desempate determinista idéntico al motor Rust: a igual frecuencia
+            # gana el par lexicográficamente menor.
+            pair_selected = max(stats, key=lambda p: (stats[p], -p[0], -p[1]))
             new_idx = 256 + i
             chunks_ids = [
                 (self._merge(ids, pair_selected, new_idx), freq)
@@ -116,9 +130,27 @@ class Tokenizer:
         self.vocab = vocab
 
     def register_special_tokens(self, special_tokens: dict[str, int]) -> None:
+        """Registra tokens especiales con IDs únicos que no pisen el vocabulario BPE."""
+        inverse: dict[int, str] = {}
+        for tok, idx in special_tokens.items():
+            if not tok:
+                raise ValueError(
+                    "token especial inválido: el texto del token no puede ser vacío"
+                )
+            if idx < len(self.vocab):
+                raise ValueError(
+                    f"token especial inválido: {tok!r} usa el ID {idx}, que ya "
+                    f"pertenece al vocabulario BPE (0..{len(self.vocab)})"
+                )
+            if idx in inverse:
+                raise ValueError(
+                    f"token especial inválido: {inverse[idx]!r} y {tok!r} "
+                    f"comparten el ID {idx}"
+                )
+            inverse[idx] = tok
 
         self.special_tokens = dict(special_tokens)
-        self.inverse_special_tokens = {idx: tok for tok, idx in special_tokens.items()}
+        self.inverse_special_tokens = inverse
 
     def _encode_ordinary(self, text: str) -> list[int]:
         chunks = self._compiled_pattern.findall(text)
@@ -143,7 +175,9 @@ class Tokenizer:
         if not special:
             return self._encode_ordinary(text)
 
-        special_pattern = "(" + "|".join(regex.escape(k) for k in special) + ")"
+        # Más largos primero: si no, un prefijo (`<|end|>`) opacaría a `<|end|>x`.
+        ordered = sorted(special, key=lambda k: (-len(k), k))
+        special_pattern = "(" + "|".join(regex.escape(k) for k in ordered) + ")"
         special_chunks = regex.split(special_pattern, text)
 
         output = []
@@ -186,7 +220,6 @@ class Tokenizer:
             data = json.load(f)
 
         tok = cls(pattern=data["pattern"])
-        tok.register_special_tokens(data["special_tokens"])
         tok.merges = {(p0, p1): idx for p0, p1, idx in data["merges"]}
 
         vocab = {i: bytes([i]) for i in range(256)}
@@ -194,4 +227,5 @@ class Tokenizer:
             vocab[idx] = vocab[p0] + vocab[p1]
 
         tok.vocab = vocab
+        tok.register_special_tokens(data["special_tokens"])
         return tok
